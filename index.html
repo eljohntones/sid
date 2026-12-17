@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reproductor SID</title>
+<meta name="description" content="Música del Commodore 64 sonando como en el chip SID original.">
+<meta name="theme-color" content="#3f32a8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root {
+  --fondo: #17153a; --panel: #221f52; --linea: #3a3678; --texto: #ecebff; --suave: #a9a6dc;
+  --acento: #8f86ff; --vivo: #b6f2ff; --estrella: #ffd166;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--fondo); color: var(--texto); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+header { padding: max(14px, env(safe-area-inset-top)) 16px 8px; display: flex; align-items: center; gap: 12px; }
+header h1 { margin: 0; font: 700 22px/1 var(--mono); letter-spacing: .02em; }
+header h1 span { color: var(--acento); }
+#estado { color: var(--suave); font-size: 13px; flex: 1; }
+.icono { background: none; border: 1px solid var(--linea); border-radius: 10px; height: 38px; min-width: 38px; padding: 0 10px; }
+.icono:hover { border-color: var(--acento); }
+nav#vistas { display: flex; gap: 6px; padding: 0 16px 10px; overflow-x: auto; }
+nav#vistas button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 4px; color: var(--suave); white-space: nowrap; }
+nav#vistas button.on { color: var(--texto); border-color: var(--acento); }
+.barra { display: flex; gap: 8px; padding: 0 16px 10px; }
+#q { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; outline: none; }
+#q:focus { border-color: var(--acento); }
+#ruta { padding: 0 16px 10px; color: var(--suave); font-size: 14px; }
+#ruta button { background: none; border: 0; padding: 2px; color: var(--vivo); }
+#aviso { margin: 0 16px 10px; padding: 10px 12px; border-radius: 10px; background: #4a2a3a; border: 1px solid #8a4a62; font-size: 14px; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#lista { list-style: none; margin: 0; padding: 0 8px 12px; overflow-y: auto; flex: 1; }
+#lista li { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; }
+#lista li:hover { background: var(--panel); }
+#lista li.on { background: var(--panel); box-shadow: inset 3px 0 0 var(--acento); }
+#lista li.vacio { color: var(--suave); padding: 24px 12px; display: block; }
+#lista li.dir { cursor: pointer; }
+#lista li.dir span { width: 36px; text-align: center; }
+.txt { flex: 1; min-width: 0; cursor: pointer; }
+.txt b, .txt small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.txt b { font-weight: 600; }
+.txt small { color: var(--suave); font-size: 13px; }
+.play { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--linea); background: none; flex: none; font-size: 12px; }
+li.on .play { background: var(--acento); border-color: var(--acento); color: #fff; }
+.estrella { background: none; border: 0; font-size: 20px; color: var(--suave); padding: 4px 6px; flex: none; }
+.estrella.si { color: var(--estrella); }
+#reproductor { border-top: 1px solid var(--linea); background: var(--panel); padding: 10px 16px max(12px, env(safe-area-inset-bottom)); }
+.r-fila { display: flex; align-items: center; gap: 10px; }
+.r-fila .txt { cursor: default; }
+#r-titulo { font-size: 16px; }
+.mandos { display: flex; align-items: center; gap: 6px; flex: none; }
+.mandos button { background: none; border: 0; width: 40px; height: 40px; border-radius: 50%; font-size: 15px; }
+#r-play { background: var(--acento); color: #fff; width: 48px; height: 48px; font-size: 16px; }
+.tiempo { display: flex; align-items: center; gap: 10px; margin-top: 8px; font: 12px var(--mono); color: var(--suave); }
+#r-barra { flex: 1; accent-color: var(--acento); }
+.extra { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 13px; color: var(--suave); flex-wrap: wrap; }
+#r-sub { background: var(--fondo); border: 1px solid var(--linea); border-radius: 8px; padding: 4px 6px; }
+#r-chip { font-family: var(--mono); }
+#lento { background: none; border: 1px dashed var(--estrella); color: var(--estrella); border-radius: 8px; padding: 3px 8px; font-size: 12px; }
+dialog { background: var(--panel); color: var(--texto); border: 1px solid var(--linea); border-radius: 14px; max-width: 440px; width: calc(100% - 32px); }
+dialog::backdrop { background: rgba(0, 0, 0, .55); }
+dialog h2 { margin: 0 0 12px; font-size: 18px; }
+dialog label { display: block; margin: 12px 0 4px; font-weight: 600; }
+dialog select { width: 100%; background: var(--fondo); border: 1px solid var(--linea); border-radius: 8px; padding: 8px; }
+dialog p { color: var(--suave); font-size: 13px; margin: 4px 0; }
+dialog a { color: var(--vivo); }
+dialog form { display: flex; justify-content: flex-end; margin-top: 16px; }
+dialog form button { background: var(--acento); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; }
+@media (min-width: 760px) { main, nav#vistas, .barra, #ruta, #aviso, #reproductor > * { max-width: 860px; width: 100%; margin-left: auto; margin-right: auto; } #aviso { width: calc(100% - 32px); } }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>▚</span> SID</h1>
+  <div id="estado">Cargando…</div>
+  <button class="icono" id="azar" title="Un tema al azar de toda la colección">🎲</button>
+  <button class="icono" id="ajustes" title="Ajustes" aria-label="Ajustes">⚙</button>
+</header>
+<nav id="vistas">
+  <button data-v="buscar">Buscar</button>
+  <button data-v="explorar">Explorar</button>
+  <button data-v="favoritos">Favoritos</button>
+  <button data-v="locales">Mis archivos</button>
+</nav>
+<div class="barra" id="buscador"><input id="q" type="search" placeholder="Título, músico o juego…" autocomplete="off" enterkeyhint="search"></div>
+<div id="ruta" hidden></div>
+<div id="aviso" hidden></div>
+<main>
+  <ul id="lista"></ul>
+</main>
+<section id="reproductor" hidden>
+  <div class="r-fila">
+    <div class="txt"><b id="r-titulo"></b><small id="r-autor"></small></div>
+    <button class="estrella" id="r-fav" aria-label="Favorito">☆</button>
+    <div class="mandos">
+      <button id="r-ant" aria-label="Anterior">⏮</button>
+      <button id="r-play" aria-label="Reproducir">▶</button>
+      <button id="r-sig" aria-label="Siguiente">⏭</button>
+    </div>
+  </div>
+  <div class="tiempo"><span id="r-pos">0:00</span><input id="r-barra" type="range" min="0" max="1000" value="0" aria-label="Posición"><span id="r-dur">0:00</span></div>
+  <div class="extra"><select id="r-sub" hidden aria-label="Tema"></select><span id="r-chip"></span><button id="lento" hidden>¿Se corta? Usa el modo ligero</button></div>
+</section>
+<input type="file" id="archivo" accept=".sid,audio/prs.sid,application/octet-stream" multiple hidden>
+
+<dialog id="panel">
+  <h2>Ajustes</h2>
+  <label for="modelo">Chip SID</label>
+  <select id="modelo">
+    <option value="auto">El que pida cada tema</option>
+    <option value="MOS6581">Siempre 6581 (C64 original)</option>
+    <option value="MOS8580">Siempre 8580 (C64C)</option>
+  </select>
+  <label for="motor">Emulación</label>
+  <select id="motor">
+    <option value="residfp">Máxima fidelidad (reSIDfp)</option>
+    <option value="sidlite">Ligera (SIDLite), para móviles lentos</option>
+  </select>
+  <p>Los temas se descargan uno a uno de la <a href="https://www.hvsc.c64.org/" target="_blank" rel="noopener">High Voltage SID Collection</a> al reproducirlos, y se guardan para la próxima vez.</p>
+  <label>Archivos propios</label>
+  <p><button class="icono" id="abrir" type="button">Abrir archivos .sid…</button></p>
+  <p>Emulación: <a href="https://github.com/libsidplayfp/libsidplayfp" target="_blank" rel="noopener">libsidplayfp</a> (GPL). Código de esta app bajo GPL v2.</p>
+  <form method="dialog"><button>Hecho</button></form>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
