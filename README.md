@@ -6,6 +6,8 @@ No reproduce grabaciones: ejecuta el código de cada tema dentro de una emulaci�
 
 ## Qué hace
 
+La guía para quien empieza está en la propia app (botón **?** de la cabecera, `ayuda.html`).
+
 **Escuchar**
 - Los más de 61.000 temas de la [High Voltage SID Collection](https://www.hvsc.c64.org/), descargados uno a uno de su web al reproducirlos y guardados en el dispositivo.
 - Subtemas, salto a cualquier punto, chip 6581 u 8580, curva del filtro del 6581 y emulación fiel (reSIDfp) o ligera (SIDLite).
