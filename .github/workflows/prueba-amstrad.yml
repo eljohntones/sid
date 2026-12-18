@@ -17,27 +17,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Descargar Project AY
+        timeout-minutes: 15
         run: |
-          set -x
-          mkdir -p /tmp/pay && cd /tmp/pay
-          curl -fL --retry 3 -o pay.zip http://projectay.dl.spilsby.net/ProjectAY.zip \
-            || curl -fL --retry 3 -o pay.zip https://projectay.dl.spilsby.net/ProjectAY.zip \
-            || curl -fL --retry 3 -o pay.zip https://worldofspectrum.org/projectay/ProjectAY.zip || true
-          ls -la
-          if [ -s pay.zip ]; then unzip -q -o pay.zip -d x || 7z x -ox pay.zip; fi
-          if [ ! -d x ]; then
-            mkdir x && cd x
-            for d in cpc-games cpc-demos; do wget -q -r -nH --cut-dirs=5 -l 3 "ftp://ftp.worldofspectrum.org/pub/sinclair/music/ay/$d/" || true; done
-            cd ..
-          fi
-          find x -maxdepth 3 -type d | head -50
-          find x -type f | wc -l
-          find x -type f -iname '*.ay' | grep -i cpc | wc -l
+          mkdir -p /tmp/pay/x && cd /tmp/pay/x
+          for d in cpc-games cpc-demos; do
+            wget -q -r -np -nH --cut-dirs=4 -l 2 -A '*.zip' -e robots=off --timeout=30 --tries=3 \
+              "https://worldofspectrum.net/pub/sinclair/music/ay/$d/" || echo "fallo en $d"
+          done
+          find . -name '*.zip' | wc -l
+          find . -name '*.zip' -print0 | while IFS= read -r -d '' z; do unzip -q -o "$z" -d "$(dirname "$z")" && rm "$z"; done
+          find . -type d | head -20
+          find . -type f | wc -l
       - name: Guardar los temas de Amstrad en la rama
         run: |
           rm -rf prueba/ay && mkdir -p prueba/ay
           cd /tmp/pay/x
-          find . -type f -iname '*.ay' | grep -i cpc | while read -r f; do mkdir -p "$GITHUB_WORKSPACE/prueba/ay/$(dirname "$f")"; cp "$f" "$GITHUB_WORKSPACE/prueba/ay/$f"; done
+          find . -type f -iname '*.ay' | while read -r f; do mkdir -p "$GITHUB_WORKSPACE/prueba/ay/$(dirname "$f")"; cp "$f" "$GITHUB_WORKSPACE/prueba/ay/$f"; done
           find "$GITHUB_WORKSPACE/prueba/ay" -type f | wc -l
           du -sh "$GITHUB_WORKSPACE/prueba/ay"
       - uses: mymindstorm/setup-emsdk@v14
