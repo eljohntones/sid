@@ -51,7 +51,10 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #lista li.seccion:hover { background: none; }
 .etq { color: var(--estrella); }
 #lista li.vacio { color: var(--suave); padding: 24px 12px; display: block; }
-#lista li.dir { cursor: pointer; }
+#lista li.dir, #lista li.musico { cursor: pointer; }
+#lista li.musico { background: var(--panel); border: 1px solid var(--linea); margin-bottom: 4px; }
+#lista li.musico span:first-child { width: 36px; text-align: center; font-size: 18px; }
+#lista li.musico .flecha { color: var(--acento); font-size: 22px; padding-right: 4px; }
 #lista li.dir span { width: 36px; text-align: center; }
 .txt { flex: 1; min-width: 0; cursor: pointer; }
 .txt b, .txt small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

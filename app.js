@@ -29,6 +29,17 @@ function cambiado(campo) {
 
 // ---------- Catálogo ----------
 let paths = [], lens = [], claves = [], porRuta = new Map(), porMd5 = new Map();
+let carpetasMusicos = null;   // carpeta del músico -> {nombre, clave, temas}
+function musicos_() {
+  if (carpetasMusicos) return carpetasMusicos;
+  carpetasMusicos = new Map();
+  for (const p of paths) {
+    const c = carpetaMusico(p); if (!c) continue;
+    if (!carpetasMusicos.has(c)) { const nombre = nombrePersona(c.split("/")[3]); carpetasMusicos.set(c, { nombre, clave: claveNombre(nombre), temas: [] }); }
+    carpetasMusicos.get(c).temas.push(p);
+  }
+  return carpetasMusicos;
+}
 function nombrePersona(n) {
   const partes = n.split("_");
   return partes.length === 2 ? partes[1] + " " + partes[0] : partes.join(" ");
@@ -58,7 +69,7 @@ function procesar(txt) {
   }
   paths = P; lens = L; porRuta = new Map(P.map((p, i) => [p, i])); porMd5 = new Map(M.map((m, i) => [m, i]));
   claves = P.map((p) => norm(tituloDe(p) + " " + autorDe(p) + " " + p.replace(/_/g, " ")));
-  clavesBase = null;
+  clavesBase = null; carpetasMusicos = null;
   if (stil.size) unirStil();
 }
 async function deCache(url, decodificarCon) {
@@ -468,12 +479,28 @@ function pintarBusqueda() {
     return pintarLista(res, "Ninguna versión de eso en la HVSC.");
   }
   if (q.length < 2) return pintarLista([], "Escribe un título, un músico o un juego. Por ejemplo: <i>Hubbard</i>, <i>Commando</i> o <i>Last Ninja</i>.");
-  // Tres grupos: temas originales con la palabra en el título (los más antiguos
-  // primero, que suele ser el del juego), versiones y remixes, y el resto.
+  const porAnyo = (a, b) => (/^\/DEMOS\//.test(a.p) - /^\/DEMOS\//.test(b.p)) || (anyoDe(a.p) || 9999) - (anyoDe(b.p) || 9999) || tituloDe(a.p).localeCompare(tituloDe(b.p));
+  // Primero, los músicos cuyo nombre coincide: su ficha y sus temas por año. Si
+  // sobran palabras («hubbard commando»), solo los suyos con esas palabras en el título.
+  const delMusico = [], yaPuestos = new Set();
+  for (const [dir, m] of musicos_()) {
+    const enNombre = pal.filter((w) => w.length >= 3 && m.clave.includes(w)), resto = pal.filter((w) => !enNombre.includes(w));
+    if (!enNombre.length) continue;
+    const temas = m.temas.filter((p) => resto.every((w) => norm(tituloDe(p) + " " + ((cabeceras.get(p) || {}).titulo || "")).includes(w)));
+    if (!temas.length) continue;
+    const exacto = m.clave === norm(pal.join(" ")) || m.clave === norm(pal.slice().reverse().join(" "));
+    delMusico.push({ dir, m, temas: temas.map((p) => ({ p })).sort(porAnyo), exacto, resto });
+  }
+  delMusico.sort((a, b) => b.exacto - a.exacto || b.temas.length - a.temas.length);
+  const gruposMusico = delMusico.slice(0, 3);
+  gruposMusico.forEach((g) => g.temas.forEach((it) => yaPuestos.add(it.p)));
+  // Después, tres grupos: temas originales con la palabra en el título (los más
+  // antiguos primero, que suele ser el del juego), versiones y remixes, y el resto.
   const orig = [], vers = [], otros = [];
   for (let i = 0; i < claves.length; i++) {
     if (!pal.every((w) => claves[i].includes(w))) continue;
     const p = paths[i];
+    if (yaPuestos.has(p)) continue;
     const vs = stil.get(p), v = vs && vs.find((x) => x.a && pal.every((w) => norm(x.t + " " + x.a).includes(w)));
     const enTitulo = pal.every((w) => norm(tituloDe(p) + " " + ((cabeceras.get(p) || {}).titulo || "")).includes(w));
     const tipo = tipoDe(p);
@@ -484,15 +511,23 @@ function pintarBusqueda() {
     else if (tipo !== "original") (enTitulo ? vers : otros).push({ p });
     else otros.push({ p });
   }
-  const porAnyo = (a, b) => (/^\/DEMOS\//.test(a.p) - /^\/DEMOS\//.test(b.p)) || (anyoDe(a.p) || 9999) - (anyoDe(b.p) || 9999) || tituloDe(a.p).localeCompare(tituloDe(b.p));
   orig.sort(porAnyo); vers.sort(porAnyo);
   const lista = [], secc = [];
   const poner = (arr, texto) => { if (!arr.length) return; secc.push({ at: lista.length, texto: texto + " (" + arr.length.toLocaleString("es-ES") + ")" }); lista.push(...arr.slice(0, MAX_RES)); };
+  for (const g of gruposMusico) poner(g.temas, "Temas de " + esc(g.m.nombre) + (g.resto.length ? " con «" + esc(g.resto.join(" ")) + "» en el título" : ""));
   poner(orig, "Originales con «" + esc($("q").value.trim()) + "» en el título");
   poner(vers, "Versiones y remixes");
   poner(otros, "Otras coincidencias");
-  if (!indice) pedirCabeceras(orig.slice(0, 60).concat(vers.slice(0, 30)));
-  return pintarLista(lista, "Nada con eso.", secc);
+  if (!indice) pedirCabeceras(gruposMusico.flatMap((g) => g.temas.slice(0, 40)).concat(orig.slice(0, 60), vers.slice(0, 30)));
+  pintarLista(lista, "Nada con eso.", secc);
+  // Fila con la ficha de cada músico que coincide, arriba de todo.
+  if (delMusico.length) {
+    const filas = delMusico.slice(0, 6).map(({ dir, m }) => {
+      const as = m.temas.map(anyoDe).filter(Boolean).sort((a, b) => a - b);
+      return `<li class="musico" data-musico="${esc(dir)}"><span>🎤</span><div class="txt"><b>${esc(m.nombre)}</b><small>${m.temas.length.toLocaleString("es-ES")} ${m.temas.length === 1 ? "tema" : "temas"}${as.length ? " · " + as[0] + (as[as.length - 1] !== as[0] ? "–" + as[as.length - 1] : "") : ""} · ver su ficha</small></div><span class="flecha">›</span></li>`;
+    }).join("");
+    $("lista").insertAdjacentHTML("afterbegin", `<li class="seccion">${delMusico.length === 1 ? "Músico" : "Músicos"}</li>` + filas);
+  }
 }
 
 // Explorar: carpetas de la HVSC y carpetas virtuales (originales, año, editora).
@@ -1229,6 +1264,7 @@ let tq; $("q").oninput = () => { compartido = null; clearTimeout(tq); tq = setTi
 $("ruta").onclick = (e) => { const b = e.target.closest("[data-c]"); if (b) { carpeta = b.dataset.c; pintar(); } };
 $("lista").onclick = (e) => {
   if (e.target.closest("[data-abrir]")) return $("archivo").click();
+  if (e.target.closest("[data-musico]")) return;   // lo abre el manejador general
   const d = e.target.closest(".dir");
   if (d && d.dataset.listaid) { listaAbierta = d.dataset.listaid; pintar(); $("lista").scrollTop = 0; return; }
   if (d) { carpeta = d.dataset.c; pintar(); $("lista").scrollTop = 0; return; }
