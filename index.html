@@ -27,6 +27,7 @@ header h1 span { color: var(--acento); }
 #estado { color: var(--suave); font-size: 13px; flex: 1; }
 .icono { background: none; border: 1px solid var(--linea); border-radius: 10px; height: 38px; min-width: 38px; padding: 0 10px; }
 .icono:hover { border-color: var(--acento); }
+a.icono { display: inline-flex; align-items: center; justify-content: center; color: var(--texto); text-decoration: none; font-weight: 700; }
 nav#vistas { display: flex; gap: 6px; padding: 0 16px 10px; overflow-x: auto; }
 nav#vistas button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 4px; color: var(--suave); white-space: nowrap; }
 nav#vistas button.on { color: var(--texto); border-color: var(--acento); }
@@ -156,6 +157,7 @@ dialog { max-height: 88vh; overflow-y: auto; }
   <button class="icono" id="azar" title="Un tema al azar de toda la colección" aria-label="Tema al azar">🎲</button>
   <button class="icono" id="radio" title="Radio: temas al azar sin parar" aria-label="Radio">📻</button>
   <button class="icono" id="ajustes" title="Ajustes" aria-label="Ajustes">⚙</button>
+  <a class="icono" id="guia" href="ayuda.html" title="Guía: para qué sirve cada cosa" aria-label="Guía">?</a>
 </header>
 <nav id="vistas">
   <button data-v="buscar">Buscar</button>
