@@ -32,10 +32,19 @@ jobs:
         continue-on-error: true
         run: |
           set -e
-          pagina=$(curl -fsSL -A "eljohntones-sid-indice" https://www.hvsc.c64.org/downloads)
-          enlace=$(printf '%s' "$pagina" | grep -oiE 'href="[^"]*all-of-them\.7z"' | head -1 | sed -E 's/^href="//I; s/"$//')
-          if [ -z "$enlace" ]; then echo "::warning::No encuentro el enlace a la HVSC completa"; exit 1; fi
-          case "$enlace" in http*) url="$enlace" ;; /*) url="https://www.hvsc.c64.org$enlace" ;; *) url="https://www.hvsc.c64.org/$enlace" ;; esac
+          # La página de descargas ha cambiado de dirección alguna vez: se prueban varias
+          # y se busca cualquier enlace a «…all-of-them.7z», con comillas o sin ellas.
+          url=""
+          for pagina in https://www.hvsc.c64.org/downloads https://hvsc.c64.org/downloads https://hvsc.de/downloads https://www.hvsc.de/downloads; do
+            html=$(curl -fsSL -A "eljohntones-sid-indice" "$pagina" || true)
+            enlace=$(printf '%s' "$html" | grep -oiE "[^\"' =>]*all-of-them\.7z" | head -1)
+            echo "$pagina -> ${enlace:-nada}"
+            [ -z "$enlace" ] && continue
+            base=$(printf '%s' "$pagina" | sed -E 's#^(https?://[^/]+).*#\1#')
+            case "$enlace" in http*) url="$enlace" ;; //*) url="https:$enlace" ;; /*) url="$base$enlace" ;; *) url="$base/$enlace" ;; esac
+            break
+          done
+          if [ -z "$url" ]; then echo "::warning::No encuentro el enlace a la HVSC completa; se leerán las cabeceras tema a tema"; exit 1; fi
           echo "Descargando $url"
           curl -fL -A "eljohntones-sid-indice" -o "$RUNNER_TEMP/hvsc.7z" "$url"
           7z x -y -o"$RUNNER_TEMP/hvsc" "$RUNNER_TEMP/hvsc.7z" > /dev/null
