@@ -734,7 +734,7 @@ function descargar(blob, nombre) {
 
 // ---------- Audio ----------
 const worker = new Worker("worker.js", { type: "module" });
-let ctx = null, salida = null, analizador = null, audioEl = null;
+let ctx = null, salida = null, analizador = null, audioEl = null, volPausa = null, tPausa = null;
 let gen = 0, actual = null, cola = [], posCola = -1, reproduciendo = false;
 let fuentes = [], tramos = [], siguienteAt = 0, generado = 0, pedidos = 0, fin = false, durActual = DURACION_DEF, lento = 0;
 let silencios = [false, false, false];
@@ -747,15 +747,35 @@ function prepararAudio() {
   RATE = ctx.sampleRate || 44100;   // el emulador genera directamente a la frecuencia del dispositivo
   salida = ctx.createGain(); salida.gain.value = 0.9;
   analizador = ctx.createAnalyser(); analizador.fftSize = 2048; salida.connect(analizador);
+  // Volumen propio de la pausa: baja en unos milisegundos antes de detener el sonido,
+  // para que pausar no deje un chasquido ni un zumbido.
+  volPausa = ctx.createGain(); salida.connect(volPausa);
   // En el móvil el sonido pasa por un elemento <audio>: así sigue sonando con la
   // pantalla apagada y aparecen los controles en la pantalla de bloqueo.
   const movil = /Android|iPhone|iPad/i.test(navigator.userAgent);
   if (movil && ctx.createMediaStreamDestination) {
     const dest = ctx.createMediaStreamDestination();
-    salida.connect(dest);
+    volPausa.connect(dest);
     audioEl = new Audio(); audioEl.srcObject = dest.stream;
-    audioEl.play().catch(() => { salida.disconnect(); salida.connect(analizador); salida.connect(ctx.destination); audioEl = null; });
-  } else salida.connect(ctx.destination);
+    audioEl.play().catch(() => { volPausa.disconnect(); volPausa.connect(ctx.destination); audioEl = null; });
+  } else volPausa.connect(ctx.destination);
+}
+// Pausar: fundido de 40 ms y, después, se detienen el motor de sonido y, en el móvil,
+// el reproductor del sistema (si no, repite el último trozo y suena «colgado»).
+function pausarAudio() {
+  if (!ctx) return;
+  const t = ctx.currentTime, g = volPausa.gain;
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.04);
+  clearTimeout(tPausa);
+  tPausa = setTimeout(() => { if (reproduciendo) return; ctx.suspend(); if (audioEl) audioEl.pause(); }, 70);
+}
+function reanudarAudio() {
+  if (!ctx) return;
+  clearTimeout(tPausa);
+  if (audioEl && audioEl.paused) audioEl.play().catch(() => {});
+  if (ctx.state === "suspended") ctx.resume();
+  const t = ctx.currentTime, g = volPausa.gain;
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(1, t + 0.03);
 }
 function pararFuentes() {
   fuentes.forEach((f) => { try { f.onended = null; f.stop(); } catch (e) {} });
@@ -831,8 +851,7 @@ async function bytesDe(p) {
 // conCola: el tema viene de una lista (se recuerda si tenía subtema fijo).
 async function tocar(p, song, desde, opc) {
   prepararAudio();
-  if (ctx.state === "suspended") ctx.resume();
-  if (audioEl && audioEl.paused) audioEl.play().catch(() => {});
+  reanudarAudio();
   pararFuentes(); gen++; fin = false; generado = 0; lento = 0;
   const g = gen;
   actual = { p, song: song || 0, local: p.startsWith("local:"), desde: desde || 0, fijo: !!(opc && opc.fijo) };
@@ -895,25 +914,24 @@ function alternar() {
   if (!actual) { if (ultimaLista.length) reproducirDe(ultimaLista, 0); return; }
   if (!reproduciendo) {
     if (fin && !fuentes.length) return tocar(actual.p, actual.song, 0, { fijo: actual.fijo });
-    reproduciendo = true; ctx.resume(); if (audioEl) audioEl.play().catch(() => {});
-  } else { reproduciendo = false; ctx.suspend(); }
+    reproduciendo = true; reanudarAudio();
+  } else { reproduciendo = false; pausarAudio(); }
   pintarReproductor(); repintarFilas(); medios();
 }
 // Saltar a un punto (también se usa para aplicar al instante voces y filtro).
-function saltar(s) {
+function saltar(s, quieto) {
   if (!actual || !actual.info) return;
   s = Math.max(0, Math.min(s, durActual - 1));
   pararFuentes(); gen++; fin = false;
   generado = Math.floor(s * RATE);
   worker.postMessage({ t: "seek", gen, s, silencios, filtro: filtroActual() });
-  if (!reproduciendo) { reproduciendo = true; ctx.resume(); }
+  if (!reproduciendo && !quieto) { reproduciendo = true; reanudarAudio(); }
   pintarReproductor();
 }
 // Voces y filtro: se vuelve a generar desde el punto actual para oír el cambio ya.
 function aplicarAlMomento() {
   if (!actual || !actual.info) return;
-  const era = reproduciendo; saltar(posicion());
-  if (!era) { reproduciendo = false; ctx.suspend(); pintarReproductor(); }
+  saltar(posicion(), !reproduciendo);
 }
 function cambiarSubtema(n) { if (actual) tocar(actual.p, n, 0, { fijo: true }); }
 function alAzar() {
