@@ -549,7 +549,7 @@ function pintarVirtual() {
   const raiz = `<button data-c="/">HVSC</button> › `;
   if (carpeta.startsWith("@")) {
     const k = carpeta.slice(2).replace(/\/$/, ""), o = k && originales.get(k);
-    $("ruta").innerHTML = raiz + `<button data-c="@/">Compositores originales</button>` + (o ? " › " + esc(o.nombre) : "");
+    $("ruta").innerHTML = raiz + `<button data-c="@/">Versiones</button>` + (o ? " › " + esc(o.nombre) : "");
     if (!stil.size) return pintarLista([], "Cargando la lista de versiones de la HVSC…");
     if (o) return pintarLista(o.items.slice().sort((a, b) => a.c.t.localeCompare(b.c.t)), "");
     ultimaLista = [];
@@ -607,7 +607,7 @@ function pintarCarpeta() {
   const htmlDirs = [...dirs.keys()].sort((a, b) => a.localeCompare(b)).map((d) =>
     `<li class="dir" data-c="${esc(carpeta + d + "/")}"><span>📁</span><div class="txt"><b>${esc(nombres[d] || (enMusicos ? nombrePersona(d) : d.replace(/_/g, " ")))}</b><small>${dirs.get(d).toLocaleString("es-ES")} ${dirs.get(d) === 1 ? "tema" : "temas"}</small></div></li>`).join("");
   const virtuales = carpeta === "/" ? [
-    `<li class="dir" data-c="@/"><span>🎼</span><div class="txt"><b>Compositores originales</b><small>${stil.size ? originales.size.toLocaleString("es-ES") + " compositores y grupos versionados en el C64" : "Temas de otros autores que sonaron en el C64"}</small></div></li>`,
+    `<li class="dir" data-c="@/"><span>🎼</span><div class="txt"><b>Versiones</b><small>${stil.size ? originales.size.toLocaleString("es-ES") + " compositores y grupos versionados en el C64" : "Temas de otros autores que sonaron en el C64"}</small></div></li>`,
     `<li class="dir" data-c="#a/"><span>📅</span><div class="txt"><b>Por año</b><small>Toda la colección ordenada por año de publicación</small></div></li>`,
     `<li class="dir" data-c="#e/"><span>🏷️</span><div class="txt"><b>Por editora o grupo</b><small>Ocean, Thalamus, Elite… y los grupos de la demoscene</small></div></li>`].join("") : "";
   $("lista").innerHTML = htmlDirs + virtuales + temas.map((t, i) => fila(t, i)).join("");

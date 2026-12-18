@@ -18,7 +18,7 @@ No reproduce grabaciones: ejecuta el código de cada tema dentro de una emulaci�
 **Descubrir**
 - **Buscar** por título, músico o juego, con los resultados en tres grupos: originales con la palabra en el título (del más antiguo al más reciente), versiones y remixes, y otras coincidencias.
 - **Versiones** (botón junto al buscador): con la lista STIL de la HVSC (`STIL.txt`), qué temas del C64 versionan canciones de otros autores (Jarre, Vangelis, Bach…).
-- **Explorar** las carpetas de la colección, por año, por editora o grupo y por compositor original.
+- **Explorar** las carpetas de la colección, por año, por editora o grupo y por versiones (los autores originales que se versionaron en el C64).
 - **Ficha del músico** al entrar en su carpeta: biografía de Wikipedia, años, editoras, carátulas de sus juegos y enlaces a Remix64 y CSDb.
 - **Ficha del juego** (se puede desactivar): carátula y pantalla de título de la versión de C64, de [libretro-thumbnails](https://github.com/libretro-thumbnails/Commodore_-_64); año, editora y desarrolladora de Wikipedia y Wikidata; notas de la STIL; enlaces a SLAY Radio (remixes), DeepSID y CSDb.
 
