@@ -1,18 +1,42 @@
 # Reproductor SID
 
-Música del Commodore 64 sonando como en el chip SID original, en el navegador y como app instalable en el ordenador o el móvil.
+Música del Commodore 64 sonando como en el chip SID original, en el navegador y como app instalable en el ordenador o el móvil: https://eljohntones.github.io/sid/
 
-No reproduce grabaciones: ejecuta el código de cada tema dentro de una emulación del C64 y de su chip de sonido con [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp), compilado a WebAssembly por [libsidplayfp-wasm](https://github.com/chrisgleissner/libsidplayfp-wasm) (versión 1.1.1).
+No reproduce grabaciones: ejecuta el código de cada tema dentro de una emulación del C64 y de su chip de sonido con [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp), compilado a WebAssembly por [libsidplayfp-wasm](https://github.com/chrisgleissner/libsidplayfp-wasm) (versión 1.1.1). El sonido se genera directamente a la frecuencia del dispositivo.
 
-- **Catálogo:** los más de 61.000 temas de la [High Voltage SID Collection](https://www.hvsc.c64.org/). Al abrirse descarga su lista de temas y duraciones (`Songlengths.md5`) y la guarda para la próxima vez.
-- **Temas:** se descargan uno a uno de la web oficial de la HVSC al reproducirlos y se quedan guardados en el dispositivo.
-- **Compositor original:** con la lista STIL de la HVSC (`STIL.txt`), busca qué temas del C64 versionan canciones de otros autores (Jarre, Vangelis, Bach…) y explóralos por compositor.
-- **Ficha del juego** (se puede desactivar en ajustes): carátula y pantalla de título de la versión de C64, de [libretro-thumbnails](https://github.com/libretro-thumbnails/Commodore_-_64) (índice en `portadas.json`, que se regenera con `tools/indice-portadas.py`); año, editora y desarrolladora de Wikipedia y Wikidata, además del año, la editora y las notas de la STIL que trae la HVSC. En pantallas anchas va en una columna a la derecha; en el móvil, tocando el tema que suena.
-- **Buscar** por título, músico o juego, con los resultados en tres grupos: originales con la palabra en el título (del más antiguo al más reciente), versiones y remixes, y otras coincidencias. Cada tema muestra el año y la editora o grupo de su cabecera; **Explorar** las carpetas de la colección; **Favoritos**; **Mis archivos** para abrir .sid propios; 🎲 para un tema al azar.
-- Subtemas, salto a cualquier punto, chip 6581 u 8580, y emulación fiel (reSIDfp) o ligera (SIDLite) para móviles lentos.
+## Qué hace
+
+**Escuchar**
+- Los más de 61.000 temas de la [High Voltage SID Collection](https://www.hvsc.c64.org/), descargados uno a uno de su web al reproducirlos y guardados en el dispositivo.
+- Subtemas, salto a cualquier punto, chip 6581 u 8580, curva del filtro del 6581 y emulación fiel (reSIDfp) o ligera (SIDLite).
+- Al reproducir seguido, puede continuar con los demás temas del mismo archivo y saltarse los más cortos que el límite elegido (sintonías de «game over» o de récords).
+- **Radio:** temas al azar sin parar, filtrando por músico, década, editora o grupo, solo originales o sin demos.
+- **Voces:** silenciar cada una de las tres voces del SID, con su nota y su forma de onda, y un osciloscopio.
+- Temporizador de apagado (con fundido) o al acabar el tema.
 - En el móvil sigue sonando con la pantalla apagada y se controla desde la pantalla de bloqueo.
 
-Los favoritos se guardan en cada dispositivo.
+**Descubrir**
+- **Buscar** por título, músico o juego, con los resultados en tres grupos: originales con la palabra en el título (del más antiguo al más reciente), versiones y remixes, y otras coincidencias.
+- **Compositor original:** con la lista STIL de la HVSC (`STIL.txt`), qué temas del C64 versionan canciones de otros autores (Jarre, Vangelis, Bach…).
+- **Explorar** las carpetas de la colección, por año, por editora o grupo y por compositor original.
+- **Ficha del músico** al entrar en su carpeta: biografía de Wikipedia, años, editoras, carátulas de sus juegos y enlaces a Remix64 y CSDb.
+- **Ficha del juego** (se puede desactivar): carátula y pantalla de título de la versión de C64, de [libretro-thumbnails](https://github.com/libretro-thumbnails/Commodore_-_64); año, editora y desarrolladora de Wikipedia y Wikidata; notas de la STIL; enlaces a SLAY Radio (remixes), DeepSID y CSDb.
+
+**Guardar y compartir**
+- **Mis listas:** favoritos, historial y listas propias (crear, renombrar, ordenar arrastrando, borrar), que se exportan e importan en `.m3u`.
+- **Compartir** un tema con un enlace que lo abre directamente.
+- **Exportar a WAV** (estéreo, 44,1 kHz, 16 bits, sin compresión).
+- **Guardar a un músico entero** para escucharlo sin conexión; ver cuánto ocupa lo guardado y borrar solo las canciones.
+- **Sincronizar** favoritos, listas e historial entre dispositivos con Firebase. Usa la configuración y la sesión de Marasmo si están en el mismo navegador; si no, se pega la configuración en ajustes (o se rellena `FIREBASE` en `app.js`). Los datos van a `users/<uid>/sid/datos`.
+
+## Archivos generados
+
+- `portadas.json`: índice de carátulas de C64, creado con `tools/indice-portadas.py` a partir de la lista de archivos de libretro-thumbnails.
+- `cabeceras.json`: año, editora y título de cada tema de la HVSC. Lo crea cada mes GitHub Actions (`.github/workflows/indice.yml`) con `tools/indice-cabeceras.py`.
+
+## APK de Android
+
+`android/` es una Trusted Web Activity como la del Teleprompter. Para compilarla, guarda en *Settings › Secrets and variables › Actions* los secretos `ANDROID_KEYSTORE_BASE64` y `ANDROID_KEYSTORE_PASSWORD` (y `ANDROID_KEY_ALIAS` si el alias no es `teleprompter`) y lanza *Actions › APK de Android › Run workflow*. El APK aparece en *Releases*.
 
 ## Licencia
 

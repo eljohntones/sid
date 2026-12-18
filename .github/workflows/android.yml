@@ -1,0 +1,62 @@
+name: APK de Android
+
+# Compila el APK a mano desde la pestaña Actions ("APK de Android" > "Run workflow"),
+# después de guardar los secretos de la clave de firma (Settings > Secrets and variables > Actions):
+# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD y, si el alias no es "teleprompter", ANDROID_KEY_ALIAS.
+# Los cambios de la web no necesitan APK nuevo: la app instalada carga siempre
+# la última versión de eljohntones.github.io/sid.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar la clave de firma
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$PW" ]; then
+            echo "::error::Faltan los secretos ANDROID_KEYSTORE_BASE64 y/o ANDROID_KEYSTORE_PASSWORD (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Compilar el APK
+        working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Renombrar
+        run: cp android/app/build/outputs/apk/release/app-release.apk sid.apk
+
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: SID 1.0.${{ github.run_number }}
+          make_latest: true
+          files: sid.apk
+          body: |
+            Descarga `sid.apk` desde el móvil y ábrelo para instalarlo.
+            Android pedirá permiso para instalar apps de origen desconocido; si Play Protect avisa, elige "Instalar de todas formas".
+            Para actualizar, instala el APK nuevo encima del anterior: tus listas y favoritos se conservan.

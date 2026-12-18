@@ -1,0 +1,58 @@
+name: Índice de la HVSC
+
+# Crea cabeceras.json (año, editora y título de cada tema) a partir de la HVSC.
+# Se ejecuta al cambiar el script, una vez al mes por si sale una HVSC nueva,
+# y a mano desde la pestaña Actions ("Índice de la HVSC" > "Run workflow").
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/indice-cabeceras.py'
+      - '.github/workflows/indice.yml'
+  schedule:
+    - cron: '23 5 4 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: indice
+  cancel-in-progress: false
+
+jobs:
+  indice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descargar la HVSC completa
+        id: hvsc
+        continue-on-error: true
+        run: |
+          set -e
+          pagina=$(curl -fsSL -A "eljohntones-sid-indice" https://www.hvsc.c64.org/downloads)
+          enlace=$(printf '%s' "$pagina" | grep -oiE 'href="[^"]*all-of-them\.7z"' | head -1 | sed -E 's/^href="//I; s/"$//')
+          if [ -z "$enlace" ]; then echo "::warning::No encuentro el enlace a la HVSC completa"; exit 1; fi
+          case "$enlace" in http*) url="$enlace" ;; /*) url="https://www.hvsc.c64.org$enlace" ;; *) url="https://www.hvsc.c64.org/$enlace" ;; esac
+          echo "Descargando $url"
+          curl -fL -A "eljohntones-sid-indice" -o "$RUNNER_TEMP/hvsc.7z" "$url"
+          7z x -y -o"$RUNNER_TEMP/hvsc" "$RUNNER_TEMP/hvsc.7z" > /dev/null
+          raiz=$(find "$RUNNER_TEMP/hvsc" -type d -name C64Music | head -1)
+          if [ -z "$raiz" ]; then echo "::warning::No hay carpeta C64Music en el archivo"; exit 1; fi
+          python3 tools/indice-cabeceras.py "$raiz" > cabeceras.json
+
+      - name: Si no, leer las cabeceras tema a tema
+        if: steps.hvsc.outcome != 'success'
+        run: python3 tools/indice-cabeceras.py --remoto > cabeceras.json
+
+      - name: Guardar si ha cambiado
+        run: |
+          python3 -c "import json; d=json.load(open('cabeceras.json')); print(d['temas'], 'temas')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cabeceras.json
+          if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
+          git commit -m "Índice de cabeceras de la HVSC"
+          git push
