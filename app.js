@@ -13,7 +13,7 @@ const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s /
 
 // ---------- Catálogo ----------
 let paths = [], lens = [], claves = [], porRuta = new Map(), porMd5 = new Map();
-const ajustes = Object.assign({ motor: "residfp", modelo: "auto" }, leer("ajustes", {}));
+const ajustes = Object.assign({ motor: "residfp", modelo: "auto", ficha: true }, leer("ajustes", {}));
 let favs = leer("favs", []);            // [{p, s}] p = ruta HVSC o "local:nombre"
 const locales = new Map();              // nombre -> bytes de archivos abiertos del dispositivo
 
@@ -50,9 +50,11 @@ function procesar(txt) {
 
 // ---------- STIL: temas originales que versiona cada SID ----------
 let stil = new Map();          // ruta -> [{s, t, a}]  s = subtema (0 = el único o todos)
+let notas = new Map();         // ruta -> {subtema: comentario de la STIL}
 let originales = new Map();    // clave del compositor -> {nombre, items: [{p, s, c}]}
 function procesarStil(txt) {
-  const m = new Map(); let ruta = null, s = 0, campo = null, ult = null;
+  const m = new Map(), n = new Map(); let ruta = null, s = 0, campo = null, ult = null;
+  const nota = (txt) => { if (!n.has(ruta)) n.set(ruta, {}); const o = n.get(ruta); o[s] = (o[s] ? o[s] + " " : "") + txt; };
   for (const linea of txt.split(/\r?\n/)) {
     if (linea.startsWith("/")) { ruta = linea.trim().endsWith("/") ? null : linea.trim(); s = 0; campo = null; ult = null; continue; }
     if (!ruta) continue;
@@ -64,13 +66,15 @@ function procesarStil(txt) {
       if (campo === "TITLE") { ult = { s, t: f[2].trim(), a: "" }; if (!m.has(ruta)) m.set(ruta, []); m.get(ruta).push(ult); }
       else if (campo === "ARTIST" && ult) ult.a = f[2].trim();
       else if (campo === "ARTIST") { ult = { s, t: "", a: f[2].trim() }; if (!m.has(ruta)) m.set(ruta, []); m.get(ruta).push(ult); }
+      else if (campo === "COMMENT") nota(f[2].trim());
       continue;
     }
     if (/^\s+\S/.test(linea) && ult && (campo === "TITLE" || campo === "ARTIST")) {
       if (campo === "TITLE") ult.t += " " + linea.trim(); else ult.a += " " + linea.trim();
-    } else if (!linea.trim()) campo = null;
+    } else if (/^\s+\S/.test(linea) && campo === "COMMENT") nota(linea.trim());
+    else if (!linea.trim()) campo = null;
   }
-  stil = m;
+  stil = m; notas = n;
   if (paths.length) unirStil();
 }
 const claveNombre = (n) => norm(n).replace(/[^a-z0-9]+/g, " ").trim();
@@ -188,6 +192,109 @@ function pedirCabeceras(items) {
       });
   }
 }
+
+// ---------- Ficha del juego: carátula, año y compañía ----------
+// Los datos del propio SID (título, autor, año y editora) siempre; la carátula y
+// el enlace se buscan en Wikipedia y Wikidata, si la ficha está activada.
+const WP = "https://en.wikipedia.org/w/api.php", WD = "https://www.wikidata.org/w/api.php";
+let fichas = leer("fichas", {}), fichaDe = null, fichaPedida = null;
+const sinParentesis = (s) => s.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+const claveJuego = (s) => norm(s).replace(/^the\s+|,\s*the$/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+function tituloJuego(p, cab) {
+  let t = (cab && cab.titulo) || tituloDe(p);
+  t = t.replace(/\s*[-–:]\s*(title|intro|ingame|in-game|highscore|hi-score|game over|loader|end|music|tune|theme|level).*$/i, "");
+  return sinParentesis(t.replace(/\s+(part|pt\.?)\s*\d+$/i, "")).trim();
+}
+async function api(url, params) {
+  const q = new URLSearchParams(Object.assign({ format: "json", origin: "*", formatversion: "2" }, params));
+  const r = await fetch(url + "?" + q); if (!r.ok) throw new Error(r.status); return r.json();
+}
+async function buscarJuego(titulo, anyo) {
+  const k = claveJuego(titulo); if (!k) return null;
+  const j = await api(WP, { action: "query", generator: "search", gsrsearch: titulo + " video game Commodore 64", gsrlimit: "8", gsrnamespace: "0",
+    prop: "pageimages|description|pageprops", piprop: "thumbnail", pithumbsize: "480", pilicense: "any", ppprop: "wikibase_item", redirects: "1" });
+  const pags = (j.query && j.query.pages || []).filter((pg) => /video ?game|videojuego/i.test(pg.description || ""));
+  let mejor = null, nota = -1;
+  for (const pg of pags) {
+    const kb = claveJuego(sinParentesis(pg.title));
+    let n = kb === k ? 10 : (kb.startsWith(k + " ") || k.startsWith(kb + " ")) ? 4 : -1;
+    if (n < 0) continue;
+    const a = +(/\b(19[789]\d|20\d\d)\b/.exec(pg.description || "") || [])[1];
+    if (anyo && a) n += Math.abs(a - anyo) <= 1 ? 3 : -3;
+    if (pg.thumbnail) n += 1;
+    n -= (pg.index || 0) * 0.1;
+    if (n > nota) { nota = n; mejor = pg; }
+  }
+  if (!mejor) return null;
+  const f = { titulo: mejor.title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(mejor.title.replace(/ /g, "_")),
+    img: mejor.thumbnail ? mejor.thumbnail.source : "", desc: mejor.description || "" };
+  const q = mejor.pageprops && mejor.pageprops.wikibase_item;
+  if (q) try {
+    const e = (await api(WD, { action: "wbgetentities", ids: q, props: "claims|descriptions", languages: "es" })).entities[q];
+    const ids = (p) => ((e.claims || {})[p] || []).map((c) => c.mainsnak.datavalue && c.mainsnak.datavalue.value.id).filter(Boolean);
+    const fechas = ((e.claims || {}).P577 || []).map((c) => c.mainsnak.datavalue && c.mainsnak.datavalue.value.time).filter(Boolean).sort();
+    if (fechas[0]) f.anyo = fechas[0].slice(1, 5);
+    if (e.descriptions && e.descriptions.es) f.desc = e.descriptions.es.value;
+    const ed = ids("P123").slice(0, 3), de = ids("P178").slice(0, 3), todos = [...new Set(ed.concat(de))];
+    if (todos.length) {
+      const L = (await api(WD, { action: "wbgetentities", ids: todos.join("|"), props: "labels", languages: "es|en" })).entities;
+      const nombre = (id) => { const l = L[id] && L[id].labels; return l && (l.es || l.en) ? (l.es || l.en).value : ""; };
+      f.editora = ed.map(nombre).filter(Boolean).join(", ");
+      f.desarrollo = de.map(nombre).filter(Boolean).join(", ");
+    }
+  } catch (err) {}
+  return f;
+}
+async function pedirFicha(p, cab) {
+  const titulo = tituloJuego(p, cab), anyo = anyoDe(p), k = claveJuego(titulo) + "|" + (anyo || "");
+  if (fichaPedida === k) return; fichaPedida = k;
+  const g = fichas[k];
+  if (g && Date.now() - g.t < 60 * 864e5) { fichaDe = { p, f: g.f }; return pintarFicha(); }
+  fichaDe = { p, cargando: true }; pintarFicha();
+  let f = null; try { f = await buscarJuego(titulo, anyo); } catch (e) { fichaPedida = null; fichaDe = { p, error: true }; return pintarFicha(); }
+  fichas[k] = { t: Date.now(), f };
+  const ks = Object.keys(fichas); if (ks.length > 600) ks.sort((a, b) => fichas[a].t - fichas[b].t).slice(0, 100).forEach((x) => delete fichas[x]);
+  guardar("fichas", fichas);
+  if (actual && actual.p === p) { fichaDe = { p, f }; pintarFicha(); }
+}
+function pintarFicha() {
+  const ancho = matchMedia("(min-width: 1000px)").matches;
+  const hay = !!actual && ajustes.ficha;
+  document.body.classList.toggle("con-ficha", hay && ancho);
+  $("ficha").hidden = !(hay && ancho);
+  $("r-portada").hidden = true;
+  if (!hay) return;
+  const p = actual.p, cab = cabeceras.get(p) || leerCabecera(actual.bytes) || {}, t = actual.info && actual.info.textos || [];
+  const demo = p.startsWith("/DEMOS/");
+  if (!demo && actual.bytes && (!fichaDe || fichaDe.p !== p)) pedirFicha(p, cab);
+  const fd = fichaDe && fichaDe.p === p ? fichaDe : {}, f = fd.f;
+  const pub = t[2] || cab.publicado || "";
+  const v = actual.local ? null : versionDe(p, actual.song);
+  const nt = notas.get(p), com = nt ? [nt[0], nt[actual.song]].filter(Boolean).join(" ") : "";
+  const fila = (k, val) => val ? `<dt>${k}</dt><dd>${esc(val)}</dd>` : "";
+  const html = `
+    ${f && f.img ? `<a class="portada" href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.img)}" alt="Carátula de ${esc(f.titulo)}" referrerpolicy="no-referrer"></a>` : `<div class="portada vacia">${fd.cargando ? "Buscando el juego…" : "▚"}</div>`}
+    <h3>${esc(f ? sinParentesis(f.titulo) : tituloJuego(p, cab))}</h3>
+    ${f && f.desc ? `<p class="desc">${esc(f.desc)}</p>` : ""}
+    <dl>
+      ${fila("Año", f && f.anyo || (anyoDe(p) ? String(anyoDe(p)) : ""))}
+      ${fila("Editora", f && f.editora)}
+      ${fila("Desarrollo", f && f.desarrollo)}
+      ${fila("En el SID", pub)}
+      ${fila("Música", t[1] || cab.autor || autorDe(p))}
+      ${fila("Versión de", v && v.a ? v.a + (v.t ? ": «" + v.t.replace(/\s*\(\d+:\d+.*?\)\s*$/, "") + "»" : "") : "")}
+    </dl>
+    ${com ? `<p class="nota">${esc(com)}</p>` : ""}
+    <p class="fuente">${f ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">Ver en Wikipedia ↗</a>` : demo ? "Tema de una demo." : actual.local ? "" : fd.error ? "No se ha podido consultar Wikipedia." : fd.cargando ? "" : "No he encontrado este juego en Wikipedia."}</p>`;
+  if (ancho) document.body.style.setProperty("--alto-rep", $("reproductor").offsetHeight + "px");
+  if (ancho) { if ($("ficha").dataset.html !== html) { $("ficha").innerHTML = html; $("ficha").dataset.html = html; } }
+  else {
+    if (f && f.img) { $("r-portada").hidden = false; if ($("r-portada").src !== f.img) $("r-portada").src = f.img; }
+    if ($("dlg-ficha").open && $("dlg-cuerpo").dataset.html !== html) { $("dlg-cuerpo").innerHTML = html; $("dlg-cuerpo").dataset.html = html; }
+    $("dlg-cuerpo").dataset.pendiente = html;
+  }
+}
+matchMedia("(min-width: 1000px)").addEventListener("change", () => pintarFicha());
 
 // ---------- Listas ----------
 let vista = leer("vista", "buscar"), modo = leer("modo", "todo"), carpeta = "/", ultimaLista = [];
@@ -389,6 +496,7 @@ async function tocar(p, song, desde) {
   pararFuentes(); gen++; fin = false; generado = 0; lento = 0;
   const g = gen;
   actual = { p, song: song || 0, local: p.startsWith("local:"), desde: desde || 0 };
+  if (!fichaDe || fichaDe.p !== p) { fichaDe = null; fichaPedida = null; }
   reproduciendo = true; durActual = DURACION_DEF;
   pintarReproductor(); repintarFilas();
   let bytes;
@@ -400,6 +508,7 @@ async function tocar(p, song, desde) {
   if (g !== gen) return;
   actual.bytes = bytes;
   if (!actual.local && !cabeceras.has(p)) cabeceras.set(p, leerCabecera(bytes) || {});
+  pintarFicha();
   const songIdx = song ? song - 1 : (() => { const v = new DataView(bytes.buffer, bytes.byteOffset); return Math.max(0, v.getUint16(0x10) - 1); })();
   actual.song = songIdx + 1;
   worker.postMessage({ t: "load", gen, bytes: bytes.slice(0).buffer, song: songIdx, motor: ajustes.motor, modelo: ajustes.modelo, desde: desde || 0 });
@@ -463,6 +572,7 @@ function pintarReproductor() {
   const mod = actual.info && actual.info.modelos && actual.info.modelos[0];
   $("r-chip").textContent = actual.info ? (ajustes.modelo === "auto" ? (mod && mod !== "UNKNOWN" && mod !== "ANY" ? mod.replace("MOS", "") : "6581") : ajustes.modelo.replace("MOS", "")) + " · " + (ajustes.motor === "residfp" ? "reSIDfp" : "SIDLite") : "Cargando…";
   $("lento").hidden = !(lento > 3 && ajustes.motor === "residfp");
+  pintarFicha();
 }
 function tic() {
   if (actual) {
@@ -516,6 +626,9 @@ $("lista").onclick = (e) => {
   reproducirDe(ultimaLista, i);
 };
 $("r-play").onclick = alternar;
+const abrirFicha = () => { if (!ajustes.ficha || matchMedia("(min-width: 1000px)").matches) return; const c = $("dlg-cuerpo"); c.innerHTML = c.dataset.pendiente || ""; c.dataset.html = c.innerHTML; $("dlg-ficha").showModal(); };
+$("r-portada").onclick = abrirFicha;
+document.querySelector("#reproductor .r-fila .txt").onclick = abrirFicha;
 $("r-sig").onclick = () => siguiente();
 $("r-ant").onclick = anterior;
 $("r-sub").onchange = (e) => cambiarSubtema(+e.target.value);
@@ -532,7 +645,8 @@ $("archivo").onchange = async (e) => {
   e.target.value = "";
 };
 $("ajustes").onclick = () => $("panel").showModal();
-$("motor").value = ajustes.motor; $("modelo").value = ajustes.modelo;
+$("motor").value = ajustes.motor; $("modelo").value = ajustes.modelo; $("conFicha").checked = ajustes.ficha;
+$("conFicha").onchange = (e) => { e.stopPropagation(); ajustes.ficha = $("conFicha").checked; guardar("ajustes", ajustes); pintarFicha(); };
 $("panel").onchange = () => {
   ajustes.motor = $("motor").value; ajustes.modelo = $("modelo").value; guardar("ajustes", ajustes);
   if (actual && actual.info) tocar(actual.p, actual.song, posicion());
