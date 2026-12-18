@@ -155,6 +155,40 @@ function listo() {
   pintar();
 }
 
+// ---------- Cabecera de cada SID: título, autor y «released» (año y editora) ----------
+const cabeceras = new Map();
+const latin = new TextDecoder("windows-1252");
+function cadena(b, o) { let s = latin.decode(b.subarray(o, o + 32)); const k = s.indexOf("\0"); return (k < 0 ? s : s.slice(0, k)).trim(); }
+function leerCabecera(b) {
+  if (!b || b.length < 0x76) return null;
+  return { titulo: cadena(b, 0x16), autor: cadena(b, 0x36), publicado: cadena(b, 0x56) };
+}
+function anyoDe(p) {
+  const c = cabeceras.get(p); if (!c) return 0;
+  const m = /^((?:19|20)\d)(\d|\?)/.exec(c.publicado); if (!m) return 0;
+  return +(m[1] + (m[2] === "?" ? "5" : m[2]));   // «198?» cuenta como mitad de década
+}
+function pubDe(p) { const c = cabeceras.get(p); return c && c.publicado && !/^<\?>$/.test(c.publicado) ? c.publicado : ""; }
+const REMIX = /(^|[^a-z])(re-?mix|rmx|remake|cover|tribute|medley|arrangement|bootleg|mash-?up)([^a-z]|$)/i;
+function tipoDe(p) {
+  if (REMIX.test(tituloDe(p)) || REMIX.test((cabeceras.get(p) || {}).titulo || "")) return "remix";
+  const vs = stil.get(p);
+  if (vs && vs.some((v) => v.a && v.s === 0) || (vs && subtemas(p) <= 1 && vs.some((v) => v.a))) return "version";
+  return "original";
+}
+let pendientes = new Set(), activos = 0, repintarT = null;
+function pedirCabeceras(items) {
+  for (const it of items) if (!it.p.startsWith("local:") && !cabeceras.has(it.p)) pendientes.add(it.p);
+  while (activos < 6 && pendientes.size) {
+    const p = pendientes.values().next().value; pendientes.delete(p); activos++;
+    bytesDe(p).then((b) => { cabeceras.set(p, leerCabecera(b) || {}); }, () => { cabeceras.set(p, {}); })
+      .finally(() => {
+        activos--; pedirCabeceras([]);
+        clearTimeout(repintarT); repintarT = setTimeout(() => { if (!activos) repintarFilas(); }, 150);
+      });
+  }
+}
+
 // ---------- Listas ----------
 let vista = leer("vista", "buscar"), modo = leer("modo", "todo"), carpeta = "/", ultimaLista = [];
 function fila(p, song, i, c) {
@@ -166,12 +200,13 @@ function fila(p, song, i, c) {
   const sonando = actual && actual.p === p && (!song || actual.song === song);
   return `<li class="tema${sonando ? " on" : ""}" data-i="${i}">
     <button class="play" data-i="${i}" aria-label="Reproducir">${sonando && reproduciendo ? "❚❚" : "▶"}</button>
-    <div class="txt" data-i="${i}"><b>${esc(tituloDe(p))}${song && n0 > 1 ? " · tema " + song : ""}</b><small>${esc(autorDe(p))}${n > 1 ? " · " + n + " temas" : ""}${d ? " · " + mmss(d) : ""}</small>${v ? `<small class="ver">${esc(textoVersion(v))}</small>` : ""}</div>
+    <div class="txt" data-i="${i}"><b>${esc(tituloDe(p))}${song && n0 > 1 ? " · tema " + song : ""}</b><small>${esc(autorDe(p))}${pubDe(p) ? " · " + esc(pubDe(p)) : ""}${n > 1 ? " · " + n + " temas" : ""}${d ? " · " + mmss(d) : ""}${!v && tipoDe(p) === "remix" ? ' · <span class="etq">remix</span>' : ""}</small>${v ? `<small class="ver">${esc(textoVersion(v))}</small>` : ""}</div>
     <button class="estrella${fav ? " si" : ""}" data-fav="${i}" aria-label="Favorito">${fav ? "★" : "☆"}</button></li>`;
 }
-function pintarLista(items, vacio) {
+function pintarLista(items, vacio, secciones) {
   ultimaLista = items;
-  $("lista").innerHTML = items.length ? items.map((it, i) => fila(it.p, it.s, i, it.c)).join("") : `<li class="vacio">${vacio}</li>`;
+  const titulo = (i) => (secciones || []).filter((s) => s.at === i).map((s) => `<li class="seccion">${s.texto}</li>`).join("");
+  $("lista").innerHTML = items.length ? items.map((it, i) => titulo(i) + fila(it.p, it.s, i, it.c)).join("") : `<li class="vacio">${vacio}</li>`;
 }
 function pintar() {
   document.querySelectorAll("#vistas button").forEach((b) => b.classList.toggle("on", b.dataset.v === vista));
@@ -193,19 +228,35 @@ function pintar() {
         }
         if (res.length >= MAX_RES) break;
       }
+      pedirCabeceras(res.slice(0, 60));
       return pintarLista(res, "Ninguna versión de eso en la HVSC.");
     }
     if (q.length < 2) return pintarLista([], "Escribe un título, un músico o un juego. Por ejemplo: <i>Hubbard</i>, <i>Commando</i> o <i>Last Ninja</i>.");
-    for (let i = 0; i < claves.length && res.length < MAX_RES; i++) {
+    // Tres grupos: temas originales con la palabra en el título (los más antiguos
+    // primero, que suele ser el del juego), versiones y remixes, y el resto.
+    const orig = [], vers = [], otros = [];
+    for (let i = 0; i < claves.length; i++) {
       if (!pal.every((w) => claves[i].includes(w))) continue;
-      // Si lo que coincide es una versión concreta, se muestra esa.
-      const vs = stil.get(paths[i]), v = vs && vs.find((x) => x.a && pal.every((w) => norm(x.t + " " + x.a).includes(w)));
-      res.push(v ? { p: paths[i], s: v.s || undefined, c: v } : { p: paths[i] });
+      const p = paths[i];
+      const vs = stil.get(p), v = vs && vs.find((x) => x.a && pal.every((w) => norm(x.t + " " + x.a).includes(w)));
+      const it = v ? { p, s: v.s || undefined, c: v } : { p };
+      const enTitulo = pal.every((w) => norm(tituloDe(p) + " " + ((cabeceras.get(p) || {}).titulo || "")).includes(w));
+      if (v || tipoDe(p) !== "original") (enTitulo || v ? vers : otros).push(it);
+      else (enTitulo ? orig : otros).push(it);
     }
-    return pintarLista(res, "Nada con eso.");
+    const porAnyo = (a, b) => (/^\/DEMOS\//.test(a.p) - /^\/DEMOS\//.test(b.p)) || (anyoDe(a.p) || 9999) - (anyoDe(b.p) || 9999) || tituloDe(a.p).localeCompare(tituloDe(b.p));
+    orig.sort(porAnyo); vers.sort(porAnyo);
+    const lista = [], secc = [];
+    const poner = (arr, texto) => { if (!arr.length) return; secc.push({ at: lista.length, texto: texto + " (" + arr.length.toLocaleString("es-ES") + ")" }); lista.push(...arr.slice(0, MAX_RES)); };
+    const qq = esc($("q").value.trim());
+    poner(orig, "Originales con «" + qq + "» en el título");
+    poner(vers, "Versiones y remixes");
+    poner(otros, "Otras coincidencias");
+    pedirCabeceras(orig.slice(0, 60).concat(vers.slice(0, 30)));
+    return pintarLista(lista, "Nada con eso.", secc);
   }
   if (vista === "explorar") return pintarCarpeta();
-  if (vista === "favoritos") return pintarLista(favs.slice(), "Todavía no tienes favoritos. Pulsa la estrella de cualquier tema.");
+  if (vista === "favoritos") { pedirCabeceras(favs); return pintarLista(favs.slice(), "Todavía no tienes favoritos. Pulsa la estrella de cualquier tema."); }
   if (vista === "locales") {
     pintarLista([...locales.keys()].map((n) => ({ p: "local:" + n })), "Aquí suenan los archivos .sid que tengas en tu dispositivo.");
     $("lista").insertAdjacentHTML("afterbegin", `<li class="accion"><button class="icono" data-abrir>Abrir archivos .sid…</button></li>`);
@@ -236,6 +287,7 @@ function pintarCarpeta() {
     if (k < 0) temas.push({ p }); else { const d = resto.slice(0, k); dirs.set(d, (dirs.get(d) || 0) + 1); }
   }
   ultimaLista = temas;
+  pedirCabeceras(temas.slice(0, 150));
   const enMusicos = carpeta.startsWith("/MUSICIANS/") && partes.length === 2;
   const htmlDirs = [...dirs.keys()].sort((a, b) => a.localeCompare(b)).map((d) =>
     `<li class="dir" data-c="${esc(carpeta + d + "/")}"><span>📁</span><div class="txt"><b>${esc(nombres[d] || (enMusicos ? nombrePersona(d) : d.replace(/_/g, " ")))}</b><small>${dirs.get(d).toLocaleString("es-ES")} ${dirs.get(d) === 1 ? "tema" : "temas"}</small></div></li>`).join("");
@@ -347,6 +399,7 @@ async function tocar(p, song, desde) {
   }
   if (g !== gen) return;
   actual.bytes = bytes;
+  if (!actual.local && !cabeceras.has(p)) cabeceras.set(p, leerCabecera(bytes) || {});
   const songIdx = song ? song - 1 : (() => { const v = new DataView(bytes.buffer, bytes.byteOffset); return Math.max(0, v.getUint16(0x10) - 1); })();
   actual.song = songIdx + 1;
   worker.postMessage({ t: "load", gen, bytes: bytes.slice(0).buffer, song: songIdx, motor: ajustes.motor, modelo: ajustes.modelo, desde: desde || 0 });
