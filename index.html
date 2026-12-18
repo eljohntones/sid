@@ -87,6 +87,9 @@ body.con-ficha { padding-right: 340px; }
 body.con-ficha #reproductor { margin-right: -340px; }
 #ficha .portada, .ficha .portada { display: block; border-radius: 10px; overflow: hidden; background: var(--fondo); margin-bottom: 12px; }
 #ficha .portada img, .ficha .portada img { display: block; max-width: 100%; max-height: 320px; width: auto; height: auto; margin: 0 auto; }
+figure.portada { margin: 0 0 12px; }
+.portada figcaption { font-size: 12px; color: var(--suave); padding: 6px 2px 0; text-align: center; background: var(--panel); }
+img.pantalla { display: block; width: 100%; border-radius: 8px; margin: 0 0 12px; image-rendering: pixelated; }
 .portada.vacia { aspect-ratio: 3 / 4; display: flex !important; align-items: center; justify-content: center; color: var(--suave); font: 32px var(--mono); }
 #ficha h3, .ficha h3 { margin: 0 0 4px; font-size: 19px; }
 .desc { color: var(--suave); margin: 0 0 10px; }
@@ -154,7 +157,7 @@ label.check input { width: 18px; height: 18px; accent-color: var(--acento); }
     <option value="MOS8580">Siempre 8580 (C64C)</option>
   </select>
   <label class="check"><input type="checkbox" id="conFicha"> Ficha del juego</label>
-  <p>Carátula, año y compañía de cada juego, sacados de Wikipedia y Wikidata. Desactívala para que todo vaya más rápido y no se consulten otras webs.</p>
+  <p>Carátula y pantalla de título de la versión de C64 (de <a href="https://github.com/libretro-thumbnails/Commodore_-_64" target="_blank" rel="noopener">libretro-thumbnails</a>), y año y compañía de Wikipedia y Wikidata. Desactívala para que todo vaya más rápido y no se consulten otras webs.</p>
   <label for="motor">Emulación</label>
   <select id="motor">
     <option value="residfp">Máxima fidelidad (reSIDfp)</option>
