@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: indice
+  group: indice-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -32,22 +32,30 @@ jobs:
         continue-on-error: true
         run: |
           set -e
-          # La página de descargas ha cambiado de dirección alguna vez: se prueban varias
-          # y se busca cualquier enlace a «…all-of-them.7z», con comillas o sin ellas.
-          url=""
-          for pagina in https://www.hvsc.c64.org/downloads https://hvsc.c64.org/downloads https://hvsc.de/downloads https://www.hvsc.de/downloads; do
-            html=$(curl -fsSL -A "eljohntones-sid-indice" "$pagina" || true)
-            enlace=$(printf '%s' "$html" | grep -oiE "[^\"' =>]*all-of-them\.7z" | head -1)
-            echo "$pagina -> ${enlace:-nada}"
-            [ -z "$enlace" ] && continue
-            base=$(printf '%s' "$pagina" | sed -E 's#^(https?://[^/]+).*#\1#')
-            case "$enlace" in http*) url="$enlace" ;; //*) url="https:$enlace" ;; /*) url="$base$enlace" ;; *) url="$base/$enlace" ;; esac
-            break
-          done
-          if [ -z "$url" ]; then echo "::warning::No encuentro el enlace a la HVSC completa; se leerán las cabeceras tema a tema"; exit 1; fi
-          echo "Descargando $url"
-          curl -fL -A "eljohntones-sid-indice" -o "$RUNNER_TEMP/hvsc.7z" "$url"
-          7z x -y -o"$RUNNER_TEMP/hvsc" "$RUNNER_TEMP/hvsc.7z" > /dev/null
+          UA="eljohntones-sid-indice (+https://github.com/eljohntones/sid)"
+          ESPEJO=https://hvsc.brona.dk/HVSC
+          # 1) La versión más reciente que aparezca en el listado del espejo (.7z mejor que .rar).
+          nombre=$(curl -fsSL -A "$UA" "$ESPEJO/" 2>/dev/null | grep -oiE 'HVSC_[0-9]+-all-of-them\.(7z|rar)' \
+            | sort -u | awk -F'[_-]' '{print $2, ($0 ~ /7z$/ ? 0 : 1), $0}' | sort -k1,1nr -k2,2n | head -1 | cut -d' ' -f3 || true)
+          # 2) Si no hay listado, se prueban los números de versión de mayor a menor.
+          if [ -z "$nombre" ]; then
+            for n in $(seq 99 -1 85); do
+              for ext in 7z rar; do
+                if curl -fsIL -A "$UA" "$ESPEJO/HVSC_$n-all-of-them.$ext" > /dev/null 2>&1; then nombre="HVSC_$n-all-of-them.$ext"; break 2; fi
+              done
+            done
+          fi
+          if [ -z "$nombre" ]; then echo "::warning::No encuentro la HVSC completa en $ESPEJO; se leerán las cabeceras tema a tema"; exit 1; fi
+          echo "Descargando $ESPEJO/$nombre"
+          curl -fL -A "$UA" -o "$RUNNER_TEMP/$nombre" "$ESPEJO/$nombre"
+          mkdir -p "$RUNNER_TEMP/hvsc"
+          case "$nombre" in
+            *.7z) 7z x -y -o"$RUNNER_TEMP/hvsc" "$RUNNER_TEMP/$nombre" > /dev/null ;;
+            *.rar)
+              sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq 7zip > /dev/null 2>&1 || true
+              if command -v 7zz > /dev/null; then 7zz x -y -o"$RUNNER_TEMP/hvsc" "$RUNNER_TEMP/$nombre" > /dev/null
+              else sudo apt-get install -y -qq unar > /dev/null && unar -q -o "$RUNNER_TEMP/hvsc" "$RUNNER_TEMP/$nombre"; fi ;;
+          esac
           raiz=$(find "$RUNNER_TEMP/hvsc" -type d -name C64Music | head -1)
           if [ -z "$raiz" ]; then echo "::warning::No hay carpeta C64Music en el archivo"; exit 1; fi
           python3 tools/indice-cabeceras.py "$raiz" > cabeceras.json
