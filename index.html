@@ -81,6 +81,26 @@ dialog p { color: var(--suave); font-size: 13px; margin: 4px 0; }
 dialog a { color: var(--vivo); }
 dialog form { display: flex; justify-content: flex-end; margin-top: 16px; }
 dialog form button { background: var(--acento); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; }
+#ficha, .ficha { font-size: 14px; }
+#ficha { position: fixed; top: 0; right: 0; bottom: var(--alto-rep, 128px); width: 340px; overflow-y: auto; padding: 18px 18px 24px; border-left: 1px solid var(--linea); background: var(--panel); }
+body.con-ficha { padding-right: 340px; }
+body.con-ficha #reproductor { margin-right: -340px; }
+#ficha .portada, .ficha .portada { display: block; border-radius: 10px; overflow: hidden; background: var(--fondo); margin-bottom: 12px; }
+#ficha .portada img, .ficha .portada img { display: block; max-width: 100%; max-height: 320px; width: auto; height: auto; margin: 0 auto; }
+.portada.vacia { aspect-ratio: 3 / 4; display: flex !important; align-items: center; justify-content: center; color: var(--suave); font: 32px var(--mono); }
+#ficha h3, .ficha h3 { margin: 0 0 4px; font-size: 19px; }
+.desc { color: var(--suave); margin: 0 0 10px; }
+#ficha dl, .ficha dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 10px 0; }
+#ficha dt, .ficha dt { color: var(--suave); }
+#ficha dd, .ficha dd { margin: 0; }
+.nota { color: var(--suave); font-size: 13px; border-left: 2px solid var(--linea); padding-left: 10px; }
+.fuente { font-size: 13px; color: var(--suave); }
+.fuente a { color: var(--vivo); }
+#r-portada { width: 46px; height: 46px; object-fit: cover; border-radius: 6px; flex: none; cursor: pointer; }
+#dlg-ficha .portada img { max-height: 46vh; width: auto; max-width: 100%; margin: 0 auto; }
+#dlg-ficha .portada { background: none; }
+label.check { display: flex; align-items: center; gap: 8px; }
+label.check input { width: 18px; height: 18px; accent-color: var(--acento); }
 @media (min-width: 760px) { main, nav#vistas, .barra, #ruta, #aviso, #reproductor > * { max-width: 860px; width: 100%; margin-left: auto; margin-right: auto; } #aviso { width: calc(100% - 32px); } }
 </style>
 </head>
@@ -106,8 +126,10 @@ dialog form button { background: var(--acento); color: #fff; border: 0; border-r
 <main>
   <ul id="lista"></ul>
 </main>
+<aside id="ficha" hidden aria-label="Ficha del juego"></aside>
 <section id="reproductor" hidden>
   <div class="r-fila">
+    <img id="r-portada" hidden alt="Carátula" referrerpolicy="no-referrer">
     <div class="txt"><b id="r-titulo"></b><small id="r-autor"></small><small id="r-version" class="ver" hidden></small></div>
     <button class="estrella" id="r-fav" aria-label="Favorito">☆</button>
     <div class="mandos">
@@ -121,6 +143,8 @@ dialog form button { background: var(--acento); color: #fff; border: 0; border-r
 </section>
 <input type="file" id="archivo" accept=".sid,audio/prs.sid,application/octet-stream" multiple hidden>
 
+<dialog id="dlg-ficha" aria-label="Ficha del juego"><div id="dlg-cuerpo" class="ficha"></div><form method="dialog"><button>Cerrar</button></form></dialog>
+
 <dialog id="panel">
   <h2>Ajustes</h2>
   <label for="modelo">Chip SID</label>
@@ -129,6 +153,8 @@ dialog form button { background: var(--acento); color: #fff; border: 0; border-r
     <option value="MOS6581">Siempre 6581 (C64 original)</option>
     <option value="MOS8580">Siempre 8580 (C64C)</option>
   </select>
+  <label class="check"><input type="checkbox" id="conFicha"> Ficha del juego</label>
+  <p>Carátula, año y compañía de cada juego, sacados de Wikipedia y Wikidata. Desactívala para que todo vaya más rápido y no se consulten otras webs.</p>
   <label for="motor">Emulación</label>
   <select id="motor">
     <option value="residfp">Máxima fidelidad (reSIDfp)</option>
