@@ -1,6 +1,7 @@
 // Reproductor SID: catálogo de la HVSC, búsqueda, favoritos y reproducción.
 const HVSC = "https://www.hvsc.c64.org/download/C64Music";
 const CATALOGO = HVSC + "/DOCUMENTS/Songlengths.md5";
+const STIL = HVSC + "/DOCUMENTS/STIL.txt";   // quién compuso el original de cada versión
 const RATE = 44100, BLOQUE = 22050, ADELANTO = 3, DURACION_DEF = 180, MAX_RES = 300;
 
 const $ = (id) => document.getElementById(id);
@@ -43,6 +44,85 @@ function procesar(txt) {
   }
   paths = P; lens = L; porRuta = new Map(P.map((p, i) => [p, i])); porMd5 = new Map(M.map((m, i) => [m, i]));
   claves = P.map((p) => norm(tituloDe(p) + " " + autorDe(p) + " " + p.replace(/_/g, " ")));
+  clavesBase = null;
+  if (stil.size) unirStil();
+}
+
+// ---------- STIL: temas originales que versiona cada SID ----------
+let stil = new Map();          // ruta -> [{s, t, a}]  s = subtema (0 = el único o todos)
+let originales = new Map();    // clave del compositor -> {nombre, items: [{p, s, c}]}
+function procesarStil(txt) {
+  const m = new Map(); let ruta = null, s = 0, campo = null, ult = null;
+  for (const linea of txt.split(/\r?\n/)) {
+    if (linea.startsWith("/")) { ruta = linea.trim().endsWith("/") ? null : linea.trim(); s = 0; campo = null; ult = null; continue; }
+    if (!ruta) continue;
+    const sub = /^\(#(\d+)\)\s*$/.exec(linea);
+    if (sub) { s = +sub[1]; campo = null; ult = null; continue; }
+    const f = /^\s*(NAME|AUTHOR|TITLE|ARTIST|COMMENT):\s?(.*)$/.exec(linea);
+    if (f) {
+      campo = f[1];
+      if (campo === "TITLE") { ult = { s, t: f[2].trim(), a: "" }; if (!m.has(ruta)) m.set(ruta, []); m.get(ruta).push(ult); }
+      else if (campo === "ARTIST" && ult) ult.a = f[2].trim();
+      else if (campo === "ARTIST") { ult = { s, t: "", a: f[2].trim() }; if (!m.has(ruta)) m.set(ruta, []); m.get(ruta).push(ult); }
+      continue;
+    }
+    if (/^\s+\S/.test(linea) && ult && (campo === "TITLE" || campo === "ARTIST")) {
+      if (campo === "TITLE") ult.t += " " + linea.trim(); else ult.a += " " + linea.trim();
+    } else if (!linea.trim()) campo = null;
+  }
+  stil = m;
+  if (paths.length) unirStil();
+}
+const claveNombre = (n) => norm(n).replace(/[^a-z0-9]+/g, " ").trim();
+let clavesBase = null;
+function unirStil() {
+  if (!clavesBase || clavesBase.length !== claves.length) clavesBase = claves.slice();
+  const o = new Map();
+  claves = paths.map((p, i) => {
+    const vs = stil.get(p); if (!vs) return clavesBase[i];
+    for (const v of vs) {
+      if (!v.a) continue;
+      for (const nombre of v.a.split(/\s*(?:\/|&|,| and | y | feat\.? )\s*/i)) {
+        const k = claveNombre(nombre); if (!k) continue;
+        if (!o.has(k)) o.set(k, { nombre: nombre.trim(), items: [] });
+        o.get(k).items.push({ p, s: v.s || undefined, c: v });
+      }
+    }
+    return clavesBase[i] + " " + norm(vs.map((v) => v.t + " " + v.a).join(" "));
+  });
+  originales = o;
+  if (vista !== "favoritos") pintar();
+}
+function versionDe(p, song) {
+  const vs = stil.get(p); if (!vs) return null;
+  return vs.find((v) => v.s === song) || vs.find((v) => v.s === 0) || null;
+}
+function textoVersion(v) {
+  if (!v) return "";
+  const t = v.t.replace(/\s*\(\d+:\d+.*?\)\s*$/, "");
+  // Sin ARTIST, el TITLE de la STIL es solo el nombre del tema, no una versión.
+  if (!v.a) return t ? "«" + t + "»" : "";
+  return "Versión de " + v.a + (t ? ": «" + t + "»" : "");
+}
+// La STIL no siempre viene en UTF-8: si no lo es, se lee como Latin-1.
+function decodificar(buf) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+  catch (e) { return new TextDecoder("windows-1252").decode(buf); }
+}
+async function cargarStil() {
+  let cache = null; try { cache = await caches.open("sid-hvsc"); } catch (e) {}
+  const guardada = cache && await cache.match(STIL);
+  if (guardada) {
+    procesarStil(await guardada.text());
+    if (Date.now() - (+guardada.headers.get("x-guardado") || 0) < 7 * 864e5) return;
+  }
+  try {
+    const r = await fetch(STIL, { cache: "no-cache" });
+    if (!r.ok) return;
+    const txt = decodificar(await r.arrayBuffer());
+    if (cache) await cache.put(STIL, new Response(txt, { headers: { "x-guardado": String(Date.now()) } }));
+    procesarStil(txt);
+  } catch (e) {}
 }
 
 async function cargarCatalogo() {
@@ -76,31 +156,52 @@ function listo() {
 }
 
 // ---------- Listas ----------
-let vista = leer("vista", "buscar"), carpeta = "/", ultimaLista = [];
-function fila(p, song, i) {
+let vista = leer("vista", "buscar"), modo = leer("modo", "todo"), carpeta = "/", ultimaLista = [];
+function fila(p, song, i, c) {
+  const v = c || (song ? versionDe(p, song) : versionDe(p, 0) || versionDe(p, 1));
+  const n0 = subtemas(p);
   const fav = favs.some((f) => f.p === p && (f.s || 0) === (song || 0));
   const n = song ? null : subtemas(p);
   const d = duracion(p, song || 1);
   const sonando = actual && actual.p === p && (!song || actual.song === song);
   return `<li class="tema${sonando ? " on" : ""}" data-i="${i}">
     <button class="play" data-i="${i}" aria-label="Reproducir">${sonando && reproduciendo ? "❚❚" : "▶"}</button>
-    <div class="txt" data-i="${i}"><b>${esc(tituloDe(p))}${song ? " · tema " + song : ""}</b><small>${esc(autorDe(p))}${n > 1 ? " · " + n + " temas" : ""}${d ? " · " + mmss(d) : ""}</small></div>
+    <div class="txt" data-i="${i}"><b>${esc(tituloDe(p))}${song && n0 > 1 ? " · tema " + song : ""}</b><small>${esc(autorDe(p))}${n > 1 ? " · " + n + " temas" : ""}${d ? " · " + mmss(d) : ""}</small>${v ? `<small class="ver">${esc(textoVersion(v))}</small>` : ""}</div>
     <button class="estrella${fav ? " si" : ""}" data-fav="${i}" aria-label="Favorito">${fav ? "★" : "☆"}</button></li>`;
 }
 function pintarLista(items, vacio) {
   ultimaLista = items;
-  $("lista").innerHTML = items.length ? items.map((it, i) => fila(it.p, it.s, i)).join("") : `<li class="vacio">${vacio}</li>`;
+  $("lista").innerHTML = items.length ? items.map((it, i) => fila(it.p, it.s, i, it.c)).join("") : `<li class="vacio">${vacio}</li>`;
 }
 function pintar() {
   document.querySelectorAll("#vistas button").forEach((b) => b.classList.toggle("on", b.dataset.v === vista));
   $("buscador").hidden = vista !== "buscar";
+  document.querySelectorAll("#modos button").forEach((b) => b.classList.toggle("on", b.dataset.m === modo));
   $("ruta").hidden = vista !== "explorar";
   if (vista === "buscar") {
     const q = norm($("q").value.trim());
     if (!paths.length) return pintarLista([], "El catálogo aún no está disponible.");
-    if (q.length < 2) return pintarLista([], "Escribe un título, un músico o un juego. Por ejemplo: <i>Hubbard</i>, <i>Commando</i> o <i>Last Ninja</i>.");
     const pal = q.split(/\s+/), res = [];
-    for (let i = 0; i < claves.length && res.length < MAX_RES; i++) if (pal.every((w) => claves[i].includes(w))) res.push({ p: paths[i] });
+    if (modo === "original") {
+      if (!stil.size) return pintarLista([], "Cargando la lista de versiones de la HVSC…");
+      if (q.length < 2) return pintarLista([], "Escribe el compositor o el tema original. Por ejemplo: <i>Jarre</i>, <i>Vangelis</i>, <i>Bach</i> o <i>Axel F</i>.");
+      for (const [p, vs] of stil) {
+        if (!porRuta.has(p)) continue;
+        for (const v of vs) {
+          const k = norm(v.t + " " + v.a);
+          if (pal.every((w) => k.includes(w))) res.push({ p, s: v.s || undefined, c: v });
+        }
+        if (res.length >= MAX_RES) break;
+      }
+      return pintarLista(res, "Ninguna versión de eso en la HVSC.");
+    }
+    if (q.length < 2) return pintarLista([], "Escribe un título, un músico o un juego. Por ejemplo: <i>Hubbard</i>, <i>Commando</i> o <i>Last Ninja</i>.");
+    for (let i = 0; i < claves.length && res.length < MAX_RES; i++) {
+      if (!pal.every((w) => claves[i].includes(w))) continue;
+      // Si lo que coincide es una versión concreta, se muestra esa.
+      const vs = stil.get(paths[i]), v = vs && vs.find((x) => x.a && pal.every((w) => norm(x.t + " " + x.a).includes(w)));
+      res.push(v ? { p: paths[i], s: v.s || undefined, c: v } : { p: paths[i] });
+    }
     return pintarLista(res, "Nada con eso.");
   }
   if (vista === "explorar") return pintarCarpeta();
@@ -110,7 +211,19 @@ function pintar() {
     $("lista").insertAdjacentHTML("afterbegin", `<li class="accion"><button class="icono" data-abrir>Abrir archivos .sid…</button></li>`);
   }
 }
+function pintarOriginales() {
+  const k = carpeta.slice(2).replace(/\/$/, "");
+  const o = k && originales.get(k);
+  $("ruta").innerHTML = `<button data-c="/">HVSC</button> › <button data-c="@/">Compositores originales</button>` + (o ? " › " + esc(o.nombre) : "");
+  if (!stil.size) return pintarLista([], "Cargando la lista de versiones de la HVSC…");
+  if (o) return pintarLista(o.items.slice().sort((a, b) => a.c.t.localeCompare(b.c.t)), "");
+  const lista = [...originales].sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, "es", { sensitivity: "base" }));
+  ultimaLista = [];
+  $("lista").innerHTML = lista.map(([key, v]) =>
+    `<li class="dir" data-c="@/${esc(key)}/"><span>🎼</span><div class="txt"><b>${esc(v.nombre)}</b><small>${v.items.length} ${v.items.length === 1 ? "versión" : "versiones"}</small></div></li>`).join("");
+}
 function pintarCarpeta() {
+  if (carpeta.startsWith("@")) return pintarOriginales();
   const partes = carpeta.split("/").filter(Boolean);
   const nombres = { MUSICIANS: "Músicos", GAMES: "Juegos", DEMOS: "Demos" };
   $("ruta").innerHTML = `<button data-c="/">HVSC</button>` + partes.map((s, i) =>
@@ -126,7 +239,8 @@ function pintarCarpeta() {
   const enMusicos = carpeta.startsWith("/MUSICIANS/") && partes.length === 2;
   const htmlDirs = [...dirs.keys()].sort((a, b) => a.localeCompare(b)).map((d) =>
     `<li class="dir" data-c="${esc(carpeta + d + "/")}"><span>📁</span><div class="txt"><b>${esc(nombres[d] || (enMusicos ? nombrePersona(d) : d.replace(/_/g, " ")))}</b><small>${dirs.get(d).toLocaleString("es-ES")} ${dirs.get(d) === 1 ? "tema" : "temas"}</small></div></li>`).join("");
-  $("lista").innerHTML = htmlDirs + temas.map((t, i) => fila(t.p, null, i)).join("");
+  const htmlOrig = carpeta === "/" ? `<li class="dir" data-c="@/"><span>🎼</span><div class="txt"><b>Compositores originales</b><small>${stil.size ? originales.size.toLocaleString("es-ES") + " compositores y grupos versionados en el C64" : "Temas de otros autores que sonaron en el C64"}</small></div></li>` : "";
+  $("lista").innerHTML = htmlDirs + htmlOrig + temas.map((t, i) => fila(t.p, null, i)).join("");
 }
 
 // ---------- Audio ----------
@@ -282,6 +396,8 @@ function pintarReproductor() {
   const t = actual.info && actual.info.textos || [];
   $("r-titulo").textContent = t[0] || tituloDe(actual.p);
   $("r-autor").textContent = [t[1] || autorDe(actual.p), t[2]].filter(Boolean).join(" · ");
+  const v = actual.local ? null : versionDe(actual.p, actual.song);
+  $("r-version").hidden = !v; $("r-version").textContent = textoVersion(v);
   $("r-play").textContent = reproduciendo ? "❚❚" : "▶";
   $("r-play").setAttribute("aria-label", reproduciendo ? "Pausa" : "Reproducir");
   const n = actual.info ? actual.info.songs : 1;
@@ -334,6 +450,7 @@ function alternarFav(p, s) {
 // ---------- Eventos ----------
 let arrastrando = false;
 $("vistas").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; vista = b.dataset.v; guardar("vista", vista); pintar(); if (vista === "buscar") $("q").focus(); };
+$("modos").onclick = (e) => { const b = e.target.closest("button[data-m]"); if (!b) return; modo = b.dataset.m; guardar("modo", modo); pintar(); $("q").focus(); };
 let tq; $("q").oninput = () => { clearTimeout(tq); tq = setTimeout(pintar, 120); };
 $("ruta").onclick = (e) => { const b = e.target.closest("[data-c]"); if (b) { carpeta = b.dataset.c; pintar(); } };
 $("lista").onclick = (e) => {
@@ -374,4 +491,4 @@ document.addEventListener("keydown", (e) => {
 });
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
-pintar(); tic(); cargarCatalogo();
+pintar(); tic(); cargarCatalogo().then(cargarStil);

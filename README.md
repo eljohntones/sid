@@ -6,6 +6,7 @@ No reproduce grabaciones: ejecuta el código de cada tema dentro de una emulaci�
 
 - **Catálogo:** los más de 61.000 temas de la [High Voltage SID Collection](https://www.hvsc.c64.org/). Al abrirse descarga su lista de temas y duraciones (`Songlengths.md5`) y la guarda para la próxima vez.
 - **Temas:** se descargan uno a uno de la web oficial de la HVSC al reproducirlos y se quedan guardados en el dispositivo.
+- **Compositor original:** con la lista STIL de la HVSC (`STIL.txt`), busca qué temas del C64 versionan canciones de otros autores (Jarre, Vangelis, Bach…) y explóralos por compositor.
 - **Buscar** por título, músico o juego; **Explorar** las carpetas de la colección; **Favoritos**; **Mis archivos** para abrir .sid propios; 🎲 para un tema al azar.
 - Subtemas, salto a cualquier punto, chip 6581 u 8580, y emulación fiel (reSIDfp) o ligera (SIDLite) para móviles lentos.
 - En el móvil sigue sonando con la pantalla apagada y se controla desde la pantalla de bloqueo.
