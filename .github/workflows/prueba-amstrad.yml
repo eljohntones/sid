@@ -1,0 +1,63 @@
+# Prueba temporal: ¿se puede hacer un reproductor de música de Amstrad CPC?
+# Descarga los temas de Amstrad de Project AY y compila Game Music Emu para el navegador.
+name: Prueba Amstrad
+on:
+  push:
+    branches: [prueba-amstrad]
+    paths: [.github/workflows/prueba-amstrad.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: prueba-amstrad
+  cancel-in-progress: true
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar Project AY
+        run: |
+          set -x
+          mkdir -p /tmp/pay && cd /tmp/pay
+          curl -fL --retry 3 -o pay.zip http://projectay.dl.spilsby.net/ProjectAY.zip \
+            || curl -fL --retry 3 -o pay.zip https://projectay.dl.spilsby.net/ProjectAY.zip \
+            || curl -fL --retry 3 -o pay.zip https://worldofspectrum.org/projectay/ProjectAY.zip || true
+          ls -la
+          if [ -s pay.zip ]; then unzip -q -o pay.zip -d x || 7z x -ox pay.zip; fi
+          if [ ! -d x ]; then
+            mkdir x && cd x
+            for d in cpc-games cpc-demos; do wget -q -r -nH --cut-dirs=5 -l 3 "ftp://ftp.worldofspectrum.org/pub/sinclair/music/ay/$d/" || true; done
+            cd ..
+          fi
+          find x -maxdepth 3 -type d | head -50
+          find x -type f | wc -l
+          find x -type f -iname '*.ay' | grep -i cpc | wc -l
+      - name: Guardar los temas de Amstrad en la rama
+        run: |
+          rm -rf prueba/ay && mkdir -p prueba/ay
+          cd /tmp/pay/x
+          find . -type f -iname '*.ay' | grep -i cpc | while read -r f; do mkdir -p "$GITHUB_WORKSPACE/prueba/ay/$(dirname "$f")"; cp "$f" "$GITHUB_WORKSPACE/prueba/ay/$f"; done
+          find "$GITHUB_WORKSPACE/prueba/ay" -type f | wc -l
+          du -sh "$GITHUB_WORKSPACE/prueba/ay"
+      - uses: mymindstorm/setup-emsdk@v14
+      - name: Compilar Game Music Emu para el navegador
+        run: |
+          set -x
+          git clone --depth 1 https://github.com/libgme/game-music-emu /tmp/gme
+          cd /tmp/gme && mkdir -p b && cd b
+          emcmake cmake .. -DCMAKE_BUILD_TYPE=Release -DGME_BUILD_SHARED=OFF -DGME_BUILD_STATIC=ON -DBUILD_SHARED_LIBS=OFF -DGME_ZLIB=OFF -DENABLE_UBSAN=OFF -DGME_BUILD_EXAMPLES=OFF -DGME_BUILD_TESTING=OFF
+          emmake make -j4 gme 2>&1 | tail -20 || emmake make -j4 2>&1 | tail -20
+          LIB=$(find . -name 'libgme*.a' | head -1); echo "LIB=$LIB"
+          mkdir -p "$GITHUB_WORKSPACE/prueba/gme"
+          emcc -O3 "$LIB" -o "$GITHUB_WORKSPACE/prueba/gme/gme.js" \
+            -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 \
+            -sEXPORTED_FUNCTIONS=_gme_open_data,_gme_start_track,_gme_play,_gme_track_count,_gme_track_info,_gme_free_info,_gme_delete,_gme_track_ended,_gme_mute_voices,_gme_tell,_gme_set_fade,_malloc,_free \
+            -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16,HEAP32,getValue,UTF8ToString
+          ls -la "$GITHUB_WORKSPACE/prueba/gme"
+      - name: Subir a la rama
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add prueba
+          git commit -m "Prueba Amstrad: temas de Project AY y Game Music Emu para navegador" || echo "Sin cambios"
+          git push
