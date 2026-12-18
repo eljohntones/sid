@@ -375,10 +375,14 @@ function pintar() {
       if (!pal.every((w) => claves[i].includes(w))) continue;
       const p = paths[i];
       const vs = stil.get(p), v = vs && vs.find((x) => x.a && pal.every((w) => norm(x.t + " " + x.a).includes(w)));
-      const it = v ? { p, s: v.s || undefined, c: v } : { p };
       const enTitulo = pal.every((w) => norm(tituloDe(p) + " " + ((cabeceras.get(p) || {}).titulo || "")).includes(w));
-      if (v || tipoDe(p) !== "original") (enTitulo || v ? vers : otros).push(it);
-      else (enTitulo ? orig : otros).push(it);
+      const tipo = tipoDe(p);
+      // Un original que tenga algún subtema versionado (Commando de Hubbard incluye
+      // el tema de la recreativa) sigue siendo un original si la palabra está en su título.
+      if (enTitulo && tipo === "original") orig.push({ p });
+      else if (v) vers.push({ p, s: v.s || undefined, c: v });
+      else if (tipo !== "original") (enTitulo ? vers : otros).push({ p });
+      else otros.push({ p });
     }
     const porAnyo = (a, b) => (/^\/DEMOS\//.test(a.p) - /^\/DEMOS\//.test(b.p)) || (anyoDe(a.p) || 9999) - (anyoDe(b.p) || 9999) || tituloDe(a.p).localeCompare(tituloDe(b.p));
     orig.sort(porAnyo); vers.sort(porAnyo);
