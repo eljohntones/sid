@@ -197,9 +197,34 @@ function pedirCabeceras(items) {
 // Los datos del propio SID (título, autor, año y editora) siempre; la carátula y
 // el enlace se buscan en Wikipedia y Wikidata, si la ficha está activada.
 const WP = "https://en.wikipedia.org/w/api.php", WD = "https://www.wikidata.org/w/api.php";
-let fichas = leer("fichas", {}), fichaDe = null, fichaPedida = null;
+let fichas = leer("fichas2", {}), fichaDe = null, fichaPedida = null;
+try { localStorage.removeItem("sid:fichas"); } catch (e) {}
+// Carátulas y pantallas de título de la versión de C64, de libretro-thumbnails
+// (GitHub). portadas.json es el índice de nombres; tools/indice-portadas.py lo crea.
+const LIBRETRO = "https://raw.githubusercontent.com/libretro-thumbnails/Commodore_-_64/master/";
+let portadas = null, portadasP = null;
+function cargarPortadas() {
+  if (!portadasP) portadasP = fetch("portadas.json").then((r) => r.json()).then((j) => { portadas = j.juegos; pintarFicha(); }).catch(() => { portadasP = null; });
+  return portadasP;
+}
+function portadaDe(p, cab) {
+  if (!portadas) { cargarPortadas(); return null; }
+  const cands = [tituloJuego(p, cab), tituloDe(p), cab && cab.titulo || ""];
+  for (const c of cands.slice()) { const k = c.split(/\s+[-–:]\s+/)[0]; if (k !== c) cands.push(k); }
+  for (const c of cands) {
+    const e = portadas[claveJuego(c)];
+    if (e && (e[0] || e[1])) return {
+      caja: e[0] ? LIBRETRO + "Named_Boxarts/" + encodeURIComponent(e[0]) + ".png" : "",
+      titulo: e[1] ? LIBRETRO + "Named_Titles/" + encodeURIComponent(e[1]) + ".png" : "",
+      nombre: (e[0] || e[1]).replace(/\s*\(.*$/, "").replace(/^(.*), The$/, "The $1")
+    };
+  }
+  return null;
+}
 const sinParentesis = (s) => s.replace(/\s*\([^)]*\)\s*/g, " ").trim();
-const claveJuego = (s) => norm(s).replace(/^the\s+|,\s*the$/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const ROMANOS = { ii: "2", iii: "3", iv: "4", v: "5", vi: "6" };
+const claveJuego = (s) => norm(s).replace(/&/g, " and ").trim().replace(/^the\s+|,\s*the$/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+  .split(" ").map((w) => ROMANOS[w] || w).join(" ");
 function tituloJuego(p, cab) {
   let t = (cab && cab.titulo) || tituloDe(p);
   t = t.replace(/\s*[-–:]\s*(title|intro|ingame|in-game|highscore|hi-score|game over|loader|end|music|tune|theme|level).*$/i, "");
@@ -254,7 +279,7 @@ async function pedirFicha(p, cab) {
   let f = null; try { f = await buscarJuego(titulo, anyo); } catch (e) { fichaPedida = null; fichaDe = { p, error: true }; return pintarFicha(); }
   fichas[k] = { t: Date.now(), f };
   const ks = Object.keys(fichas); if (ks.length > 600) ks.sort((a, b) => fichas[a].t - fichas[b].t).slice(0, 100).forEach((x) => delete fichas[x]);
-  guardar("fichas", fichas);
+  guardar("fichas2", fichas);
   if (actual && actual.p === p) { fichaDe = { p, f }; pintarFicha(); }
 }
 function pintarFicha() {
@@ -268,13 +293,17 @@ function pintarFicha() {
   const demo = p.startsWith("/DEMOS/");
   if (!demo && actual.bytes && (!fichaDe || fichaDe.p !== p)) pedirFicha(p, cab);
   const fd = fichaDe && fichaDe.p === p ? fichaDe : {}, f = fd.f;
+  const po = demo ? null : portadaDe(p, cab);
+  const img = po ? (po.caja || po.titulo) : "";
+  const pie = po ? (po.caja ? "Carátula de la versión de C64" : "Pantalla de título en el C64") : "";
   const pub = t[2] || cab.publicado || "";
   const v = actual.local ? null : versionDe(p, actual.song);
   const nt = notas.get(p), com = nt ? [nt[0], nt[actual.song]].filter(Boolean).join(" ") : "";
   const fila = (k, val) => val ? `<dt>${k}</dt><dd>${esc(val)}</dd>` : "";
   const html = `
-    ${f && f.img ? `<a class="portada" href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.img)}" alt="Carátula de ${esc(f.titulo)}" referrerpolicy="no-referrer"></a>` : `<div class="portada vacia">${fd.cargando ? "Buscando el juego…" : "▚"}</div>`}
-    <h3>${esc(f ? sinParentesis(f.titulo) : tituloJuego(p, cab))}</h3>
+    ${img ? `<figure class="portada"><img src="${esc(img)}" alt="${esc(pie)}" data-otra="${esc(po.caja && po.titulo ? po.titulo : "")}" onerror="if(this.dataset.otra){this.src=this.dataset.otra;this.dataset.otra='';this.nextElementSibling.textContent='Pantalla de título en el C64'}else{this.parentNode.classList.add('vacia');this.remove()}"><figcaption>${esc(pie)}</figcaption></figure>` : `<div class="portada vacia">▚</div>`}
+    ${po && po.caja && po.titulo ? `<img class="pantalla" src="${esc(po.titulo)}" alt="Pantalla de título en el C64" onerror="this.remove()">` : ""}
+    <h3>${esc(f ? sinParentesis(f.titulo) : po ? po.nombre : tituloJuego(p, cab))}</h3>
     ${f && f.desc ? `<p class="desc">${esc(f.desc)}</p>` : ""}
     <dl>
       ${fila("Año", f && f.anyo || (anyoDe(p) ? String(anyoDe(p)) : ""))}
@@ -285,11 +314,11 @@ function pintarFicha() {
       ${fila("Versión de", v && v.a ? v.a + (v.t ? ": «" + v.t.replace(/\s*\(\d+:\d+.*?\)\s*$/, "") + "»" : "") : "")}
     </dl>
     ${com ? `<p class="nota">${esc(com)}</p>` : ""}
-    <p class="fuente">${f ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">Ver en Wikipedia ↗</a>` : demo ? "Tema de una demo." : actual.local ? "" : fd.error ? "No se ha podido consultar Wikipedia." : fd.cargando ? "" : "No he encontrado este juego en Wikipedia."}</p>`;
+    <p class="fuente">${f ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">Ver en Wikipedia ↗</a>` : demo ? "Tema de una demo." : fd.error ? "No se ha podido consultar Wikipedia." : fd.cargando ? "Buscando el año y la compañía…" : po ? "" : "No he encontrado este juego."}</p>`;
   if (ancho) document.body.style.setProperty("--alto-rep", $("reproductor").offsetHeight + "px");
   if (ancho) { if ($("ficha").dataset.html !== html) { $("ficha").innerHTML = html; $("ficha").dataset.html = html; } }
   else {
-    if (f && f.img) { $("r-portada").hidden = false; if ($("r-portada").src !== f.img) $("r-portada").src = f.img; }
+    if (img) { $("r-portada").hidden = false; if ($("r-portada").src !== img) $("r-portada").src = img; }
     if ($("dlg-ficha").open && $("dlg-cuerpo").dataset.html !== html) { $("dlg-cuerpo").innerHTML = html; $("dlg-cuerpo").dataset.html = html; }
     $("dlg-cuerpo").dataset.pendiente = html;
   }
