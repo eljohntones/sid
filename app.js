@@ -1,26 +1,39 @@
-// Reproductor SID: catálogo de la HVSC, búsqueda, favoritos y reproducción.
+// Reproductor SID: catálogo de la HVSC, búsqueda, listas, radio y reproducción.
 const HVSC = "https://www.hvsc.c64.org/download/C64Music";
 const CATALOGO = HVSC + "/DOCUMENTS/Songlengths.md5";
 const STIL = HVSC + "/DOCUMENTS/STIL.txt";   // quién compuso el original de cada versión
-const RATE = 44100, BLOQUE = 22050, ADELANTO = 3, DURACION_DEF = 180, MAX_RES = 300;
+const BLOQUE_S = 0.1, ADELANTO = 3, DURACION_DEF = 180, MAX_RES = 300, RELOJ_PAL = 985248;
+let RATE = 44100;                            // pasa a ser la del dispositivo al crear el audio
 
 const $ = (id) => document.getElementById(id);
 const leer = (k, d) => { try { const v = JSON.parse(localStorage.getItem("sid:" + k)); return v == null ? d : v; } catch (e) { return d; } };
 const guardar = (k, v) => { try { localStorage.setItem("sid:" + k, JSON.stringify(v)); } catch (e) {} };
-const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const limpio = (o) => JSON.parse(JSON.stringify(o));
+
+// ---------- Ajustes y datos propios ----------
+const ajustes = Object.assign({ motor: "residfp", modelo: "auto", ficha: true, subtemas: true, corto: 20, curva: 0.5 }, leer("ajustes", {}));
+let favs = leer("favs", []);              // [{p, s}] p = ruta HVSC o "local:nombre"
+let listas = leer("listas", []);          // [{id, nombre, items: [{p, s}]}]
+let historial = leer("historial", []);    // [{p, s, t}] lo último primero
+let marcas = leer("marcas", { favs: 0, listas: 0, historial: 0 });   // cuándo cambió cada cosa (sincronización)
+const locales = new Map();                // nombre -> bytes de archivos abiertos del dispositivo
+function cambiado(campo) {
+  marcas[campo] = Date.now();
+  guardar(campo, { favs, listas, historial }[campo]); guardar("marcas", marcas);
+  sync.subir();
+}
 
 // ---------- Catálogo ----------
 let paths = [], lens = [], claves = [], porRuta = new Map(), porMd5 = new Map();
-const ajustes = Object.assign({ motor: "residfp", modelo: "auto", ficha: true }, leer("ajustes", {}));
-let favs = leer("favs", []);            // [{p, s}] p = ruta HVSC o "local:nombre"
-const locales = new Map();              // nombre -> bytes de archivos abiertos del dispositivo
-
 function nombrePersona(n) {
   const partes = n.split("_");
   return partes.length === 2 ? partes[1] + " " + partes[0] : partes.join(" ");
 }
+function carpetaMusico(p) { const s = p.split("/"); return s[1] === "MUSICIANS" && s.length > 4 ? "/" + s.slice(1, 4).join("/") + "/" : ""; }
 function autorDe(p) {
   if (p.startsWith("local:")) return "Archivo de tu dispositivo";
   const s = p.split("/");
@@ -35,6 +48,7 @@ function duracion(p, song, md5) {
   return +m[1] * 60 + +m[2] + (m[3] ? +("0." + m[3]) : 0);
 }
 function subtemas(p) { const i = porRuta.get(p); return i == null ? 0 : lens[i].split(" ").length; }
+function esCorto(p, s) { if (!ajustes.corto) return false; const d = duracion(p, s || 1); return d != null && d < ajustes.corto; }
 
 function procesar(txt) {
   const P = [], L = [], M = []; let ruta = null;
@@ -46,6 +60,38 @@ function procesar(txt) {
   claves = P.map((p) => norm(tituloDe(p) + " " + autorDe(p) + " " + p.replace(/_/g, " ")));
   clavesBase = null;
   if (stil.size) unirStil();
+}
+async function deCache(url, decodificarCon) {
+  let cache = null; try { cache = await caches.open("sid-hvsc"); } catch (e) {}
+  const guardada = cache && await cache.match(url);
+  const reciente = guardada && Date.now() - (+guardada.headers.get("x-guardado") || 0) < 7 * 864e5;
+  return { cache, guardada, reciente,
+    async bajar() {
+      const r = await fetch(url, { cache: "no-cache" });
+      if (!r.ok) throw new Error("el servidor respondió " + r.status);
+      const txt = decodificarCon ? decodificarCon(await r.arrayBuffer()) : await r.text();
+      if (cache) await cache.put(url, new Response(txt, { headers: { "x-guardado": String(Date.now()) } }));
+      return txt;
+    } };
+}
+async function cargarCatalogo() {
+  const d = await deCache(CATALOGO);
+  if (d.guardada) { procesar(await d.guardada.text()); listo(); if (d.reciente) return; }
+  else $("estado").textContent = "Descargando el catálogo de la HVSC…";
+  try { procesar(await d.bajar()); listo(); }
+  catch (e) {
+    if (d.guardada) return;
+    $("estado").innerHTML = "";
+    $("aviso").hidden = false;
+    $("aviso").innerHTML = "<b>No se ha podido descargar el catálogo de la HVSC.</b> " +
+      "Puede que no haya conexión o que el servidor no deje a otras webs descargar sus archivos (" + esc(e.message || e) + "). " +
+      "Mientras tanto puedes abrir archivos .sid de tu dispositivo.";
+  }
+}
+function listo() {
+  $("estado").textContent = paths.length.toLocaleString("es-ES") + " temas de la HVSC";
+  $("aviso").hidden = true;
+  pintar(); abrirCompartido();
 }
 
 // ---------- STIL: temas originales que versiona cada SID ----------
@@ -95,7 +141,7 @@ function unirStil() {
     return clavesBase[i] + " " + norm(vs.map((v) => v.t + " " + v.a).join(" "));
   });
   originales = o;
-  if (vista !== "favoritos") pintar();
+  if (vista !== "listas") pintar();
 }
 function versionDe(p, song) {
   const vs = stil.get(p); if (!vs) return null;
@@ -114,65 +160,41 @@ function decodificar(buf) {
   catch (e) { return new TextDecoder("windows-1252").decode(buf); }
 }
 async function cargarStil() {
-  let cache = null; try { cache = await caches.open("sid-hvsc"); } catch (e) {}
-  const guardada = cache && await cache.match(STIL);
-  if (guardada) {
-    procesarStil(await guardada.text());
-    if (Date.now() - (+guardada.headers.get("x-guardado") || 0) < 7 * 864e5) return;
-  }
-  try {
-    const r = await fetch(STIL, { cache: "no-cache" });
-    if (!r.ok) return;
-    const txt = decodificar(await r.arrayBuffer());
-    if (cache) await cache.put(STIL, new Response(txt, { headers: { "x-guardado": String(Date.now()) } }));
-    procesarStil(txt);
-  } catch (e) {}
+  const d = await deCache(STIL, decodificar);
+  if (d.guardada) { procesarStil(await d.guardada.text()); if (d.reciente) return; }
+  try { procesarStil(await d.bajar()); } catch (e) {}
 }
 
-async function cargarCatalogo() {
-  const estado = $("estado");
-  let cache = null; try { cache = await caches.open("sid-hvsc"); } catch (e) {}
-  const guardada = cache && await cache.match(CATALOGO);
-  if (guardada) {
-    procesar(await guardada.text()); listo();
-    const edad = Date.now() - (+guardada.headers.get("x-guardado") || 0);
-    if (edad < 7 * 864e5) return;
-  } else estado.textContent = "Descargando el catálogo de la HVSC…";
-  try {
-    const r = await fetch(CATALOGO, { cache: "no-cache" });
-    if (!r.ok) throw new Error("el servidor respondió " + r.status);
-    const txt = await r.text();
-    if (cache) await cache.put(CATALOGO, new Response(txt, { headers: { "x-guardado": String(Date.now()) } }));
-    procesar(txt); listo();
-  } catch (e) {
-    if (guardada) return;
-    estado.innerHTML = "";
-    $("aviso").hidden = false;
-    $("aviso").innerHTML = "<b>No se ha podido descargar el catálogo de la HVSC.</b> " +
-      "Puede que no haya conexión o que el servidor no deje a otras webs descargar sus archivos (" + esc(e.message || e) + "). " +
-      "Mientras tanto puedes abrir archivos .sid de tu dispositivo.";
-  }
-}
-function listo() {
-  $("estado").textContent = paths.length.toLocaleString("es-ES") + " temas de la HVSC";
-  $("aviso").hidden = true;
-  pintar();
-}
-
-// ---------- Cabecera de cada SID: título, autor y «released» (año y editora) ----------
+// ---------- Cabeceras: título, autor y «released» (año y editora) de cada SID ----------
+// cabeceras.json (creado cada mes por GitHub Actions) las trae todas; si no está,
+// se leen de cada archivo al descargarlo.
 const cabeceras = new Map();
+let indice = false;
 const latin = new TextDecoder("windows-1252");
 function cadena(b, o) { let s = latin.decode(b.subarray(o, o + 32)); const k = s.indexOf("\0"); return (k < 0 ? s : s.slice(0, k)).trim(); }
 function leerCabecera(b) {
   if (!b || b.length < 0x76) return null;
   return { titulo: cadena(b, 0x16), autor: cadena(b, 0x36), publicado: cadena(b, 0x56) };
 }
+async function cargarIndice() {
+  try {
+    const r = await fetch("cabeceras.json"); if (!r.ok) return;
+    const j = await r.json();
+    for (const dir in j.d) for (const f in j.d[dir]) {
+      const p = dir + f, v = j.d[dir][f];
+      if (!cabeceras.has(p) || !cabeceras.get(p).publicado) cabeceras.set(p, { publicado: v[0], titulo: v[1] || "" });
+    }
+    indice = true; anyos = null; editoras = null;
+    if (vista === "explorar" || vista === "buscar") repintarFilas();
+  } catch (e) {}
+}
 function anyoDe(p) {
-  const c = cabeceras.get(p); if (!c) return 0;
+  const c = cabeceras.get(p); if (!c || !c.publicado) return 0;
   const m = /^((?:19|20)\d)(\d|\?)/.exec(c.publicado); if (!m) return 0;
   return +(m[1] + (m[2] === "?" ? "5" : m[2]));   // «198?» cuenta como mitad de década
 }
 function pubDe(p) { const c = cabeceras.get(p); return c && c.publicado && !/^<\?>$/.test(c.publicado) ? c.publicado : ""; }
+function editoraDe(p) { return pubDe(p).replace(/^\s*(?:19|20)[\d?]{2}(?:-\d{2,4})?\s*/, "").trim(); }
 const REMIX = /(^|[^a-z])(re-?mix|rmx|remake|cover|tribute|medley|arrangement|bootleg|mash-?up)([^a-z]|$)/i;
 function tipoDe(p) {
   if (REMIX.test(tituloDe(p)) || REMIX.test((cabeceras.get(p) || {}).titulo || "")) return "remix";
@@ -182,7 +204,7 @@ function tipoDe(p) {
 }
 let pendientes = new Set(), activos = 0, repintarT = null;
 function pedirCabeceras(items) {
-  for (const it of items) if (!it.p.startsWith("local:") && !cabeceras.has(it.p)) pendientes.add(it.p);
+  for (const it of items) if (!it.p.startsWith("local:") && !(cabeceras.get(it.p) || {}).publicado && !cabeceras.has(it.p)) pendientes.add(it.p);
   while (activos < 6 && pendientes.size) {
     const p = pendientes.values().next().value; pendientes.delete(p); activos++;
     bytesDe(p).then((b) => { cabeceras.set(p, leerCabecera(b) || {}); }, () => { cabeceras.set(p, {}); })
@@ -192,20 +214,31 @@ function pedirCabeceras(items) {
       });
   }
 }
+async function cabeceraDe(p) {
+  if ((cabeceras.get(p) || {}).publicado != null && cabeceras.has(p)) return cabeceras.get(p);
+  try { const c = leerCabecera(await bytesDe(p)) || {}; cabeceras.set(p, c); return c; } catch (e) { return {}; }
+}
 
 // ---------- Ficha del juego: carátula, año y compañía ----------
-// Los datos del propio SID (título, autor, año y editora) siempre; la carátula y
-// el enlace se buscan en Wikipedia y Wikidata, si la ficha está activada.
+// Los datos del propio SID siempre; carátula de libretro-thumbnails y datos de
+// Wikipedia y Wikidata solo si la ficha está activada.
 const WP = "https://en.wikipedia.org/w/api.php", WD = "https://www.wikidata.org/w/api.php";
 let fichas = leer("fichas2", {}), fichaDe = null, fichaPedida = null;
 try { localStorage.removeItem("sid:fichas"); } catch (e) {}
-// Carátulas y pantallas de título de la versión de C64, de libretro-thumbnails
-// (GitHub). portadas.json es el índice de nombres; tools/indice-portadas.py lo crea.
 const LIBRETRO = "https://raw.githubusercontent.com/libretro-thumbnails/Commodore_-_64/master/";
 let portadas = null, portadasP = null;
 function cargarPortadas() {
-  if (!portadasP) portadasP = fetch("portadas.json").then((r) => r.json()).then((j) => { portadas = j.juegos; pintarFicha(); }).catch(() => { portadasP = null; });
+  if (!portadasP) portadasP = fetch("portadas.json").then((r) => r.json()).then((j) => { portadas = j.juegos; pintarFicha(); if (vista === "explorar") repintarFilas(); }).catch(() => { portadasP = null; });
   return portadasP;
+}
+const sinParentesis = (s) => s.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+const ROMANOS = { ii: "2", iii: "3", iv: "4", v: "5", vi: "6" };
+const claveJuego = (s) => norm(s).replace(/&/g, " and ").trim().replace(/^the\s+|,\s*the$/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+  .split(" ").map((w) => ROMANOS[w] || w).join(" ");
+function tituloJuego(p, cab) {
+  let t = (cab && cab.titulo) || tituloDe(p);
+  t = t.replace(/\s*[-–:]\s*(title|intro|ingame|in-game|highscore|hi-score|game over|loader|end|music|tune|theme|level).*$/i, "");
+  return sinParentesis(t.replace(/\s+(part|pt\.?)\s*\d+$/i, "")).trim();
 }
 function portadaDe(p, cab) {
   if (!portadas) { cargarPortadas(); return null; }
@@ -221,23 +254,14 @@ function portadaDe(p, cab) {
   }
   return null;
 }
-const sinParentesis = (s) => s.replace(/\s*\([^)]*\)\s*/g, " ").trim();
-const ROMANOS = { ii: "2", iii: "3", iv: "4", v: "5", vi: "6" };
-const claveJuego = (s) => norm(s).replace(/&/g, " and ").trim().replace(/^the\s+|,\s*the$/g, "").replace(/[^a-z0-9]+/g, " ").trim()
-  .split(" ").map((w) => ROMANOS[w] || w).join(" ");
-function tituloJuego(p, cab) {
-  let t = (cab && cab.titulo) || tituloDe(p);
-  t = t.replace(/\s*[-–:]\s*(title|intro|ingame|in-game|highscore|hi-score|game over|loader|end|music|tune|theme|level).*$/i, "");
-  return sinParentesis(t.replace(/\s+(part|pt\.?)\s*\d+$/i, "")).trim();
-}
 async function api(url, params) {
   const q = new URLSearchParams(Object.assign({ format: "json", origin: "*", formatversion: "2" }, params));
   const r = await fetch(url + "?" + q); if (!r.ok) throw new Error(r.status); return r.json();
 }
 async function buscarJuego(titulo, anyo) {
   const k = claveJuego(titulo); if (!k) return null;
-  const j = await api(WP, { action: "query", generator: "search", gsrsearch: titulo + " video game Commodore 64", gsrlimit: "8", gsrnamespace: "0",
-    prop: "pageimages|description|pageprops", piprop: "thumbnail", pithumbsize: "480", pilicense: "any", ppprop: "wikibase_item", redirects: "1" });
+  const j = await api(WP, { action: "query", generator: "search", gsrsearch: titulo + " video game", gsrlimit: "10", gsrnamespace: "0",
+    prop: "description|pageprops", ppprop: "wikibase_item", redirects: "1" });
   const pags = (j.query && j.query.pages || []).filter((pg) => /video ?game|videojuego/i.test(pg.description || ""));
   let mejor = null, nota = -1;
   for (const pg of pags) {
@@ -246,13 +270,11 @@ async function buscarJuego(titulo, anyo) {
     if (n < 0) continue;
     const a = +(/\b(19[789]\d|20\d\d)\b/.exec(pg.description || "") || [])[1];
     if (anyo && a) n += Math.abs(a - anyo) <= 1 ? 3 : -3;
-    if (pg.thumbnail) n += 1;
     n -= (pg.index || 0) * 0.1;
     if (n > nota) { nota = n; mejor = pg; }
   }
   if (!mejor) return null;
-  const f = { titulo: mejor.title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(mejor.title.replace(/ /g, "_")),
-    img: mejor.thumbnail ? mejor.thumbnail.source : "", desc: mejor.description || "" };
+  const f = { titulo: mejor.title, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(mejor.title.replace(/ /g, "_")), desc: mejor.description || "" };
   const q = mejor.pageprops && mejor.pageprops.wikibase_item;
   if (q) try {
     const e = (await api(WD, { action: "wbgetentities", ids: q, props: "claims|descriptions", languages: "es" })).entities[q];
@@ -282,6 +304,15 @@ async function pedirFicha(p, cab) {
   guardar("fichas2", fichas);
   if (actual && actual.p === p) { fichaDe = { p, f }; pintarFicha(); }
 }
+// Enlaces externos de un tema: remixes modernos, DeepSID y CSDb.
+function enlacesTema(p, titulo) {
+  if (p.startsWith("local:")) return "";
+  const r = p.slice(1);
+  return `<p class="fuente">
+    <a href="https://www.slayradio.org/sid_info.php?sid_tune=${encodeURI(r)}" target="_blank" rel="noopener">Remixes en SLAY Radio ↗</a> ·
+    <a href="https://deepsid.chordian.net/?file=${encodeURI(p)}" target="_blank" rel="noopener">DeepSID ↗</a> ·
+    <a href="https://csdb.dk/search/?seinsel=all&search=${encodeURIComponent(titulo)}" target="_blank" rel="noopener">CSDb ↗</a></p>`;
+}
 function pintarFicha() {
   const ancho = matchMedia("(min-width: 1000px)").matches;
   const hay = !!actual && ajustes.ficha;
@@ -300,21 +331,24 @@ function pintarFicha() {
   const v = actual.local ? null : versionDe(p, actual.song);
   const nt = notas.get(p), com = nt ? [nt[0], nt[actual.song]].filter(Boolean).join(" ") : "";
   const fila = (k, val) => val ? `<dt>${k}</dt><dd>${esc(val)}</dd>` : "";
+  const cm = carpetaMusico(p);
+  const titulo = f ? sinParentesis(f.titulo) : po ? po.nombre : tituloJuego(p, cab);
   const html = `
     ${img ? `<figure class="portada"><img src="${esc(img)}" alt="${esc(pie)}" data-otra="${esc(po.caja && po.titulo ? po.titulo : "")}" onerror="if(this.dataset.otra){this.src=this.dataset.otra;this.dataset.otra='';this.nextElementSibling.textContent='Pantalla de título en el C64'}else{this.parentNode.classList.add('vacia');this.remove()}"><figcaption>${esc(pie)}</figcaption></figure>` : `<div class="portada vacia">▚</div>`}
     ${po && po.caja && po.titulo ? `<img class="pantalla" src="${esc(po.titulo)}" alt="Pantalla de título en el C64" onerror="this.remove()">` : ""}
-    <h3>${esc(f ? sinParentesis(f.titulo) : po ? po.nombre : tituloJuego(p, cab))}</h3>
+    <h3>${esc(titulo)}</h3>
     ${f && f.desc ? `<p class="desc">${esc(f.desc)}</p>` : ""}
     <dl>
       ${fila("Año", f && f.anyo || (anyoDe(p) ? String(anyoDe(p)) : ""))}
       ${fila("Editora", f && f.editora)}
       ${fila("Desarrollo", f && f.desarrollo)}
       ${fila("En el SID", pub)}
-      ${fila("Música", t[1] || cab.autor || autorDe(p))}
+      ${cm ? `<dt>Música</dt><dd><a href="#" data-musico="${esc(cm)}">${esc(t[1] || cab.autor || autorDe(p))}</a></dd>` : fila("Música", t[1] || cab.autor || autorDe(p))}
       ${fila("Versión de", v && v.a ? v.a + (v.t ? ": «" + v.t.replace(/\s*\(\d+:\d+.*?\)\s*$/, "") + "»" : "") : "")}
     </dl>
     ${com ? `<p class="nota">${esc(com)}</p>` : ""}
-    <p class="fuente">${f ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">Ver en Wikipedia ↗</a>` : demo ? "Tema de una demo." : fd.error ? "No se ha podido consultar Wikipedia." : fd.cargando ? "Buscando el año y la compañía…" : po ? "" : "No he encontrado este juego."}</p>`;
+    <p class="fuente">${f ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">Ver en Wikipedia ↗</a>` : demo ? "Tema de una demo." : fd.error ? "No se ha podido consultar Wikipedia." : fd.cargando ? "Buscando el año y la compañía…" : po ? "" : "No he encontrado este juego."}</p>
+    ${enlacesTema(p, titulo)}`;
   if (ancho) document.body.style.setProperty("--alto-rep", $("reproductor").offsetHeight + "px");
   if (ancho) { if ($("ficha").dataset.html !== html) { $("ficha").innerHTML = html; $("ficha").dataset.html = html; } }
   else {
@@ -325,96 +359,200 @@ function pintarFicha() {
 }
 matchMedia("(min-width: 1000px)").addEventListener("change", () => pintarFicha());
 
-// ---------- Listas ----------
-let vista = leer("vista", "buscar"), modo = leer("modo", "todo"), carpeta = "/", ultimaLista = [];
-function fila(p, song, i, c) {
+// ---------- Ficha del músico ----------
+let musicos = leer("musicos", {});
+async function bioMusico(nombre) {
+  const g = musicos[nombre];
+  if (g && Date.now() - g.t < 60 * 864e5) return g.b;
+  let b = null;
+  for (const [lang, patron] of [["es", /compositor|m[uú]sico|commodore|videojuego|chiptune/i], ["en", /composer|musician|commodore|video game|chiptune/i]]) {
+    try {
+      const j = await api(`https://${lang}.wikipedia.org/w/api.php`, { action: "query", prop: "extracts|description", exintro: "1", explaintext: "1", exsentences: "4", titles: nombre, redirects: "1" });
+      const pg = j.query && j.query.pages && j.query.pages[0];
+      if (pg && !pg.missing && pg.extract && patron.test((pg.description || "") + " " + pg.extract)) {
+        b = { texto: pg.extract, url: `https://${lang}.wikipedia.org/wiki/` + encodeURIComponent(pg.title.replace(/ /g, "_")), lang }; break;
+      }
+    } catch (e) { return null; }
+  }
+  musicos[nombre] = { t: Date.now(), b };
+  const ks = Object.keys(musicos); if (ks.length > 300) ks.sort((a, c) => musicos[a].t - musicos[c].t).slice(0, 50).forEach((x) => delete musicos[x]);
+  guardar("musicos", musicos);
+  return b;
+}
+function pintarMusico(dir, temas) {
+  const nombre = nombrePersona(dir.split("/")[3]);
+  const anyosM = temas.map((t) => anyoDe(t.p)).filter(Boolean).sort((a, b) => a - b);
+  const eds = new Map(); temas.forEach((t) => { const e = editoraDe(t.p); if (e && !/^<\?>$/.test(e)) eds.set(e, (eds.get(e) || 0) + 1); });
+  const topEds = [...eds].sort((a, b) => b[1] - a[1]).slice(0, 4).map((e) => e[0]);
+  const juegos = ajustes.ficha && portadas ? temas.map((t) => ({ t, po: portadaDe(t.p, cabeceras.get(t.p)) })).filter((x) => x.po && x.po.caja)
+    .sort((a, b) => (anyoDe(a.t.p) || 9999) - (anyoDe(b.t.p) || 9999)).slice(0, 14) : [];
+  const slug = norm(nombre).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const g = musicos[nombre];
+  $("cabecera").innerHTML = `<div class="cab">
+    <h2>${esc(nombre)}</h2>
+    <p>${temas.length.toLocaleString("es-ES")} ${temas.length === 1 ? "tema" : "temas"} en la HVSC${anyosM.length ? " · " + anyosM[0] + (anyosM[anyosM.length - 1] !== anyosM[0] ? "–" + anyosM[anyosM.length - 1] : "") : ""}${topEds.length ? " · " + esc(topEds.join(", ")) : ""}</p>
+    ${ajustes.ficha ? `<p class="bio" id="bio">${g && g.b ? esc(g.b.texto) + ` <a href="${esc(g.b.url)}" target="_blank" rel="noopener">Wikipedia ↗</a>` : g ? "" : "Buscando su biografía…"}</p>` : ""}
+    ${juegos.length ? `<div class="juegos">${juegos.map((x) => `<button data-p="${esc(x.t.p)}" title="${esc(tituloDe(x.t.p))}"><img src="${esc(x.po.caja)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${esc(tituloDe(x.t.p))}</button>`).join("")}</div>` : ""}
+    <div class="acciones">
+      <button class="mini" data-accion="tocar-todo">▶ Escuchar todo</button>
+      <button class="mini" data-accion="guardar-todo">⤓ Guardar para escuchar sin conexión</button>
+      <a class="mini" href="https://www.remix64.com/composer/${esc(slug)}/" target="_blank" rel="noopener">Remixes en Remix64 ↗</a>
+      <a class="mini" href="https://csdb.dk/search/?seinsel=all&search=${encodeURIComponent(nombre)}" target="_blank" rel="noopener">CSDb ↗</a>
+    </div></div>`;
+  if (ajustes.ficha && !g) bioMusico(nombre).then((b) => {
+    const el = $("bio"); if (!el) return;
+    el.innerHTML = b ? esc(b.texto) + ` <a href="${esc(b.url)}" target="_blank" rel="noopener">Wikipedia ↗</a>` : "";
+  });
+  if (ajustes.ficha && !portadas) cargarPortadas();
+}
+
+// ---------- Vistas ----------
+let vista = leer("vista", "buscar"), modo = leer("modo", "todo"), carpeta = "/", ultimaLista = [], listaAbierta = null, compartido = null;
+if (vista === "favoritos") vista = "listas";
+function fila(it, i, opc) {
+  const p = it.p, song = it.s, c = it.c; opc = opc || {};
   const v = c || (song ? versionDe(p, song) : versionDe(p, 0) || versionDe(p, 1));
   const n0 = subtemas(p);
   const fav = favs.some((f) => f.p === p && (f.s || 0) === (song || 0));
-  const n = song ? null : subtemas(p);
+  const n = song ? null : n0;
   const d = duracion(p, song || 1);
   const sonando = actual && actual.p === p && (!song || actual.song === song);
   return `<li class="tema${sonando ? " on" : ""}" data-i="${i}">
+    ${opc.asa ? `<span class="asa" aria-label="Arrastrar para ordenar">≡</span>` : ""}
     <button class="play" data-i="${i}" aria-label="Reproducir">${sonando && reproduciendo ? "❚❚" : "▶"}</button>
-    <div class="txt" data-i="${i}"><b>${esc(tituloDe(p))}${song && n0 > 1 ? " · tema " + song : ""}</b><small>${esc(autorDe(p))}${pubDe(p) ? " · " + esc(pubDe(p)) : ""}${n > 1 ? " · " + n + " temas" : ""}${d ? " · " + mmss(d) : ""}${!v && tipoDe(p) === "remix" ? ' · <span class="etq">remix</span>' : ""}</small>${v ? `<small class="ver">${esc(textoVersion(v))}</small>` : ""}</div>
-    <button class="estrella${fav ? " si" : ""}" data-fav="${i}" aria-label="Favorito">${fav ? "★" : "☆"}</button></li>`;
+    <div class="txt" data-i="${i}"><b>${esc(tituloDe(p))}${song && n0 > 1 ? " · tema " + song : ""}</b><small>${esc(autorDe(p))}${pubDe(p) ? " · " + esc(pubDe(p)) : ""}${n > 1 ? " · " + n + " temas" : ""}${d ? " · " + mmss(d) : ""}${!v && tipoDe(p) === "remix" ? ' · <span class="etq">remix</span>' : ""}${opc.cuando && it.t ? " · " + cuando(it.t) : ""}</small>${v ? `<small class="ver">${esc(textoVersion(v))}</small>` : ""}</div>
+    <button class="mas" data-lista="${i}" aria-label="Añadir a una lista" title="Añadir a una lista">+</button>
+    <button class="estrella${fav ? " si" : ""}" data-fav="${i}" aria-label="Favorito">${fav ? "★" : "☆"}</button>
+    ${opc.quitar ? `<button class="quitar" data-quitar="${i}" aria-label="Quitar de la lista" title="Quitar de la lista">✕</button>` : ""}</li>`;
 }
-function pintarLista(items, vacio, secciones) {
+function cuando(t) {
+  const d = new Date(t), hoy = new Date();
+  return d.toDateString() === hoy.toDateString() ? "hoy " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+}
+function pintarLista(items, vacio, secciones, opc) {
   ultimaLista = items;
   const titulo = (i) => (secciones || []).filter((s) => s.at === i).map((s) => `<li class="seccion">${s.texto}</li>`).join("");
-  $("lista").innerHTML = items.length ? items.map((it, i) => titulo(i) + fila(it.p, it.s, i, it.c)).join("") : `<li class="vacio">${vacio}</li>`;
+  $("lista").innerHTML = items.length ? items.map((it, i) => titulo(i) + fila(it, i, opc)).join("") : `<li class="vacio">${vacio}</li>`;
 }
 function pintar() {
   document.querySelectorAll("#vistas button").forEach((b) => b.classList.toggle("on", b.dataset.v === vista));
   $("buscador").hidden = vista !== "buscar";
   document.querySelectorAll("#modos button").forEach((b) => b.classList.toggle("on", b.dataset.m === modo));
   $("ruta").hidden = vista !== "explorar";
-  if (vista === "buscar") {
-    const q = norm($("q").value.trim());
-    if (!paths.length) return pintarLista([], "El catálogo aún no está disponible.");
-    const pal = q.split(/\s+/), res = [];
-    if (modo === "original") {
-      if (!stil.size) return pintarLista([], "Cargando la lista de versiones de la HVSC…");
-      if (q.length < 2) return pintarLista([], "Escribe el compositor o el tema original. Por ejemplo: <i>Jarre</i>, <i>Vangelis</i>, <i>Bach</i> o <i>Axel F</i>.");
-      for (const [p, vs] of stil) {
-        if (!porRuta.has(p)) continue;
-        for (const v of vs) {
-          const k = norm(v.t + " " + v.a);
-          if (pal.every((w) => k.includes(w))) res.push({ p, s: v.s || undefined, c: v });
-        }
-        if (res.length >= MAX_RES) break;
-      }
-      pedirCabeceras(res.slice(0, 60));
-      return pintarLista(res, "Ninguna versión de eso en la HVSC.");
-    }
-    if (q.length < 2) return pintarLista([], "Escribe un título, un músico o un juego. Por ejemplo: <i>Hubbard</i>, <i>Commando</i> o <i>Last Ninja</i>.");
-    // Tres grupos: temas originales con la palabra en el título (los más antiguos
-    // primero, que suele ser el del juego), versiones y remixes, y el resto.
-    const orig = [], vers = [], otros = [];
-    for (let i = 0; i < claves.length; i++) {
-      if (!pal.every((w) => claves[i].includes(w))) continue;
-      const p = paths[i];
-      const vs = stil.get(p), v = vs && vs.find((x) => x.a && pal.every((w) => norm(x.t + " " + x.a).includes(w)));
-      const enTitulo = pal.every((w) => norm(tituloDe(p) + " " + ((cabeceras.get(p) || {}).titulo || "")).includes(w));
-      const tipo = tipoDe(p);
-      // Un original que tenga algún subtema versionado (Commando de Hubbard incluye
-      // el tema de la recreativa) sigue siendo un original si la palabra está en su título.
-      if (enTitulo && tipo === "original") orig.push({ p });
-      else if (v) vers.push({ p, s: v.s || undefined, c: v });
-      else if (tipo !== "original") (enTitulo ? vers : otros).push({ p });
-      else otros.push({ p });
-    }
-    const porAnyo = (a, b) => (/^\/DEMOS\//.test(a.p) - /^\/DEMOS\//.test(b.p)) || (anyoDe(a.p) || 9999) - (anyoDe(b.p) || 9999) || tituloDe(a.p).localeCompare(tituloDe(b.p));
-    orig.sort(porAnyo); vers.sort(porAnyo);
-    const lista = [], secc = [];
-    const poner = (arr, texto) => { if (!arr.length) return; secc.push({ at: lista.length, texto: texto + " (" + arr.length.toLocaleString("es-ES") + ")" }); lista.push(...arr.slice(0, MAX_RES)); };
-    const qq = esc($("q").value.trim());
-    poner(orig, "Originales con «" + qq + "» en el título");
-    poner(vers, "Versiones y remixes");
-    poner(otros, "Otras coincidencias");
-    pedirCabeceras(orig.slice(0, 60).concat(vers.slice(0, 30)));
-    return pintarLista(lista, "Nada con eso.", secc);
-  }
+  $("cabecera").innerHTML = "";
+  if (vista === "buscar") return pintarBusqueda();
   if (vista === "explorar") return pintarCarpeta();
-  if (vista === "favoritos") { pedirCabeceras(favs); return pintarLista(favs.slice(), "Todavía no tienes favoritos. Pulsa la estrella de cualquier tema."); }
+  if (vista === "listas") return pintarListas();
   if (vista === "locales") {
     pintarLista([...locales.keys()].map((n) => ({ p: "local:" + n })), "Aquí suenan los archivos .sid que tengas en tu dispositivo.");
     $("lista").insertAdjacentHTML("afterbegin", `<li class="accion"><button class="icono" data-abrir>Abrir archivos .sid…</button></li>`);
   }
 }
-function pintarOriginales() {
-  const k = carpeta.slice(2).replace(/\/$/, "");
-  const o = k && originales.get(k);
-  $("ruta").innerHTML = `<button data-c="/">HVSC</button> › <button data-c="@/">Compositores originales</button>` + (o ? " › " + esc(o.nombre) : "");
-  if (!stil.size) return pintarLista([], "Cargando la lista de versiones de la HVSC…");
-  if (o) return pintarLista(o.items.slice().sort((a, b) => a.c.t.localeCompare(b.c.t)), "");
-  const lista = [...originales].sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, "es", { sensitivity: "base" }));
+function pintarBusqueda() {
+  const q = norm($("q").value.trim());
+  if (!paths.length) return pintarLista([], "El catálogo aún no está disponible.");
+  if (compartido && !q) return pintarLista([compartido], "", [{ at: 0, texto: "Te han pasado este tema · pulsa ▶ para escucharlo" }]);
+  const pal = q.split(/\s+/), res = [];
+  if (modo === "original") {
+    if (!stil.size) return pintarLista([], "Cargando la lista de versiones de la HVSC…");
+    if (q.length < 2) return pintarLista([], "Escribe el compositor o el tema original. Por ejemplo: <i>Jarre</i>, <i>Vangelis</i>, <i>Bach</i> o <i>Axel F</i>.");
+    for (const [p, vs] of stil) {
+      if (!porRuta.has(p)) continue;
+      for (const v of vs) {
+        const k = norm(v.t + " " + v.a);
+        if (pal.every((w) => k.includes(w))) res.push({ p, s: v.s || undefined, c: v });
+      }
+      if (res.length >= MAX_RES) break;
+    }
+    pedirCabeceras(res.slice(0, 60));
+    return pintarLista(res, "Ninguna versión de eso en la HVSC.");
+  }
+  if (q.length < 2) return pintarLista([], "Escribe un título, un músico o un juego. Por ejemplo: <i>Hubbard</i>, <i>Commando</i> o <i>Last Ninja</i>.");
+  // Tres grupos: temas originales con la palabra en el título (los más antiguos
+  // primero, que suele ser el del juego), versiones y remixes, y el resto.
+  const orig = [], vers = [], otros = [];
+  for (let i = 0; i < claves.length; i++) {
+    if (!pal.every((w) => claves[i].includes(w))) continue;
+    const p = paths[i];
+    const vs = stil.get(p), v = vs && vs.find((x) => x.a && pal.every((w) => norm(x.t + " " + x.a).includes(w)));
+    const enTitulo = pal.every((w) => norm(tituloDe(p) + " " + ((cabeceras.get(p) || {}).titulo || "")).includes(w));
+    const tipo = tipoDe(p);
+    // Un original con algún subtema versionado (Commando de Hubbard incluye el tema
+    // de la recreativa) sigue siendo un original si la palabra está en su título.
+    if (enTitulo && tipo === "original") orig.push({ p });
+    else if (v) vers.push({ p, s: v.s || undefined, c: v });
+    else if (tipo !== "original") (enTitulo ? vers : otros).push({ p });
+    else otros.push({ p });
+  }
+  const porAnyo = (a, b) => (/^\/DEMOS\//.test(a.p) - /^\/DEMOS\//.test(b.p)) || (anyoDe(a.p) || 9999) - (anyoDe(b.p) || 9999) || tituloDe(a.p).localeCompare(tituloDe(b.p));
+  orig.sort(porAnyo); vers.sort(porAnyo);
+  const lista = [], secc = [];
+  const poner = (arr, texto) => { if (!arr.length) return; secc.push({ at: lista.length, texto: texto + " (" + arr.length.toLocaleString("es-ES") + ")" }); lista.push(...arr.slice(0, MAX_RES)); };
+  poner(orig, "Originales con «" + esc($("q").value.trim()) + "» en el título");
+  poner(vers, "Versiones y remixes");
+  poner(otros, "Otras coincidencias");
+  if (!indice) pedirCabeceras(orig.slice(0, 60).concat(vers.slice(0, 30)));
+  return pintarLista(lista, "Nada con eso.", secc);
+}
+
+// Explorar: carpetas de la HVSC y carpetas virtuales (originales, año, editora).
+let anyos = null, editoras = null;
+function agrupar() {
+  if (anyos) return;
+  anyos = new Map(); editoras = new Map();
+  for (const p of paths) {
+    const a = anyoDe(p); if (a) { if (!anyos.has(a)) anyos.set(a, []); anyos.get(a).push({ p }); }
+    const e = editoraDe(p); if (e && !/^<\?>$/.test(e)) {
+      const k = claveNombre(e); if (!k) continue;
+      if (!editoras.has(k)) editoras.set(k, { nombres: new Map(), items: [] });
+      const g = editoras.get(k); g.items.push({ p }); g.nombres.set(e, (g.nombres.get(e) || 0) + 1);
+    }
+  }
+}
+const nombreEditora = (g) => [...g.nombres].sort((a, b) => b[1] - a[1])[0][0];
+function pintarVirtual() {
+  const raiz = `<button data-c="/">HVSC</button> › `;
+  if (carpeta.startsWith("@")) {
+    const k = carpeta.slice(2).replace(/\/$/, ""), o = k && originales.get(k);
+    $("ruta").innerHTML = raiz + `<button data-c="@/">Compositores originales</button>` + (o ? " › " + esc(o.nombre) : "");
+    if (!stil.size) return pintarLista([], "Cargando la lista de versiones de la HVSC…");
+    if (o) return pintarLista(o.items.slice().sort((a, b) => a.c.t.localeCompare(b.c.t)), "");
+    ultimaLista = [];
+    $("lista").innerHTML = [...originales].sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, "es", { sensitivity: "base" })).map(([key, v]) =>
+      `<li class="dir" data-c="@/${esc(key)}/"><span>🎼</span><div class="txt"><b>${esc(v.nombre)}</b><small>${v.items.length} ${v.items.length === 1 ? "versión" : "versiones"}</small></div></li>`).join("");
+    return;
+  }
+  const esAnyo = carpeta.startsWith("#a"), k = carpeta.slice(3).replace(/\/$/, "");
+  if (!indice) {
+    $("ruta").innerHTML = raiz + (esAnyo ? "Por año" : "Por editora");
+    ultimaLista = [];
+    $("lista").innerHTML = `<li class="vacio">El índice de años y editoras de la HVSC aún no está listo. Se crea solo en GitHub una vez al mes; si acabas de instalar esta versión, estará en unos minutos.</li>`;
+    return;
+  }
+  agrupar();
+  if (esAnyo) {
+    $("ruta").innerHTML = raiz + `<button data-c="#a/">Por año</button>` + (k ? " › " + esc(k) : "");
+    if (k) return pintarLista((anyos.get(+k) || []).slice().sort((a, b) => autorDe(a.p).localeCompare(autorDe(b.p)) || tituloDe(a.p).localeCompare(tituloDe(b.p))).slice(0, 2000), "");
+    ultimaLista = [];
+    $("lista").innerHTML = [...anyos].sort((a, b) => a[0] - b[0]).map(([a, v]) =>
+      `<li class="dir" data-c="#a/${a}/"><span>📅</span><div class="txt"><b>${a}</b><small>${v.length.toLocaleString("es-ES")} ${v.length === 1 ? "tema" : "temas"}</small></div></li>`).join("");
+    return;
+  }
+  const g = k && editoras.get(k);
+  $("ruta").innerHTML = raiz + `<button data-c="#e/">Por editora</button>` + (g ? " › " + esc(nombreEditora(g)) : "");
+  if (g) return pintarLista(g.items.slice().sort((a, b) => (anyoDe(a.p) || 9999) - (anyoDe(b.p) || 9999) || tituloDe(a.p).localeCompare(tituloDe(b.p))), "");
   ultimaLista = [];
-  $("lista").innerHTML = lista.map(([key, v]) =>
-    `<li class="dir" data-c="@/${esc(key)}/"><span>🎼</span><div class="txt"><b>${esc(v.nombre)}</b><small>${v.items.length} ${v.items.length === 1 ? "versión" : "versiones"}</small></div></li>`).join("");
+  const filtro = norm(($("filtro-ed") || {}).value || "");
+  const todas = [...editoras].sort((a, b) => b[1].items.length - a[1].items.length || nombreEditora(a[1]).localeCompare(nombreEditora(b[1])));
+  const vistas = (filtro ? todas.filter(([key]) => key.includes(filtro)) : todas).slice(0, 400);
+  $("cabecera").innerHTML = `<div class="barra" style="padding:0"><input id="filtro-ed" type="search" placeholder="Filtrar editoras y grupos…" value="${esc(filtro)}" style="flex:1;background:var(--panel);border:1px solid var(--linea);border-radius:10px;padding:8px 12px;color:var(--texto)"></div>`;
+  $("filtro-ed").oninput = () => { const pos = $("filtro-ed").selectionStart; pintar(); const f = $("filtro-ed"); f.focus(); f.setSelectionRange(pos, pos); };
+  $("lista").innerHTML = vistas.map(([key, v]) =>
+    `<li class="dir" data-c="#e/${esc(key)}/"><span>🏷️</span><div class="txt"><b>${esc(nombreEditora(v))}</b><small>${v.items.length.toLocaleString("es-ES")} temas</small></div></li>`).join("")
+    + (todas.length > 400 && !filtro ? `<li class="vacio">Se muestran las 400 con más temas. Escribe arriba para buscar las demás.</li>` : "");
 }
 function pintarCarpeta() {
-  if (carpeta.startsWith("@")) return pintarOriginales();
+  if (/^[@#]/.test(carpeta)) return pintarVirtual();
   const partes = carpeta.split("/").filter(Boolean);
   const nombres = { MUSICIANS: "Músicos", GAMES: "Juegos", DEMOS: "Demos" };
   $("ruta").innerHTML = `<button data-c="/">HVSC</button>` + partes.map((s, i) =>
@@ -426,25 +564,154 @@ function pintarCarpeta() {
     const resto = p.slice(carpeta.length), k = resto.indexOf("/");
     if (k < 0) temas.push({ p }); else { const d = resto.slice(0, k); dirs.set(d, (dirs.get(d) || 0) + 1); }
   }
+  if (indice) temas.sort((a, b) => (anyoDe(a.p) || 9999) - (anyoDe(b.p) || 9999) || tituloDe(a.p).localeCompare(tituloDe(b.p)));
   ultimaLista = temas;
-  pedirCabeceras(temas.slice(0, 150));
+  if (!indice) pedirCabeceras(temas.slice(0, 150));
+  if (carpeta.startsWith("/MUSICIANS/") && partes.length === 3) pintarMusico(carpeta, temas);
   const enMusicos = carpeta.startsWith("/MUSICIANS/") && partes.length === 2;
   const htmlDirs = [...dirs.keys()].sort((a, b) => a.localeCompare(b)).map((d) =>
     `<li class="dir" data-c="${esc(carpeta + d + "/")}"><span>📁</span><div class="txt"><b>${esc(nombres[d] || (enMusicos ? nombrePersona(d) : d.replace(/_/g, " ")))}</b><small>${dirs.get(d).toLocaleString("es-ES")} ${dirs.get(d) === 1 ? "tema" : "temas"}</small></div></li>`).join("");
-  const htmlOrig = carpeta === "/" ? `<li class="dir" data-c="@/"><span>🎼</span><div class="txt"><b>Compositores originales</b><small>${stil.size ? originales.size.toLocaleString("es-ES") + " compositores y grupos versionados en el C64" : "Temas de otros autores que sonaron en el C64"}</small></div></li>` : "";
-  $("lista").innerHTML = htmlDirs + htmlOrig + temas.map((t, i) => fila(t.p, null, i)).join("");
+  const virtuales = carpeta === "/" ? [
+    `<li class="dir" data-c="@/"><span>🎼</span><div class="txt"><b>Compositores originales</b><small>${stil.size ? originales.size.toLocaleString("es-ES") + " compositores y grupos versionados en el C64" : "Temas de otros autores que sonaron en el C64"}</small></div></li>`,
+    `<li class="dir" data-c="#a/"><span>📅</span><div class="txt"><b>Por año</b><small>Toda la colección ordenada por año de publicación</small></div></li>`,
+    `<li class="dir" data-c="#e/"><span>🏷️</span><div class="txt"><b>Por editora o grupo</b><small>Ocean, Thalamus, Elite… y los grupos de la demoscene</small></div></li>`].join("") : "";
+  $("lista").innerHTML = htmlDirs + virtuales + temas.map((t, i) => fila(t, i)).join("");
+}
+
+// Mis listas: favoritos, historial y listas propias.
+function listaPorId(id) {
+  if (id === "favs") return { id, nombre: "Favoritos", items: favs, fija: true };
+  if (id === "hist") return { id, nombre: "Historial", items: historial, fija: true, historial: true };
+  return listas.find((l) => l.id === id) || null;
+}
+function pintarListas() {
+  const l = listaAbierta && listaPorId(listaAbierta);
+  if (!l) {
+    listaAbierta = null; ultimaLista = [];
+    const filaL = (id, icono, nombre, n) => `<li class="dir" data-listaid="${id}"><span>${icono}</span><div class="txt"><b>${esc(nombre)}</b><small>${n} ${n === 1 ? "tema" : "temas"}</small></div></li>`;
+    $("cabecera").innerHTML = `<div class="cab"><div class="acciones" style="margin:0">
+      <button class="mini" data-accion="nueva-lista">+ Nueva lista</button>
+      <button class="mini" data-accion="importar-m3u">Importar .m3u</button></div></div>`;
+    $("lista").innerHTML = filaL("favs", "★", "Favoritos", favs.length) + filaL("hist", "🕘", "Historial", historial.length)
+      + listas.map((x) => filaL(x.id, "♫", x.nombre, x.items.length)).join("")
+      + (listas.length ? "" : `<li class="vacio">Crea listas con «+ Nueva lista» o con el botón + de cualquier tema.</li>`);
+    return;
+  }
+  $("cabecera").innerHTML = `<div class="cab"><h2>${esc(l.nombre)}</h2><p>${l.items.length} ${l.items.length === 1 ? "tema" : "temas"}${l.historial ? " · lo último que has escuchado" : " · arrastra ≡ para ordenar"}</p>
+    <div class="acciones">
+      <button class="mini" data-accion="volver-listas">← Mis listas</button>
+      <button class="mini" data-accion="tocar-lista">▶ Reproducir</button>
+      <button class="mini" data-accion="mezclar-lista">🔀 Aleatorio</button>
+      ${l.items.length ? `<button class="mini" data-accion="exportar-m3u">Exportar .m3u</button>` : ""}
+      ${l.fija ? "" : `<button class="mini" data-accion="renombrar-lista">Renombrar</button><button class="mini" data-accion="borrar-lista">Borrar lista</button>`}
+      ${l.historial && l.items.length ? `<button class="mini" data-accion="vaciar-historial">Vaciar historial</button>` : ""}
+    </div></div>`;
+  pintarLista(l.items.slice(), l.historial ? "Todavía no has escuchado nada." : "Esta lista está vacía. Añade temas con el botón + de cualquier tema.", null,
+    { asa: !l.historial, quitar: true, cuando: l.historial });
+  if (!indice) pedirCabeceras(l.items.slice(0, 80));
+}
+function guardarLista(id) { cambiado(id === "favs" ? "favs" : id === "hist" ? "historial" : "listas"); }
+
+// Ordenar arrastrando el asa ≡ (ratón y dedo).
+function activarArrastre() {
+  let fila = null, marcador = null;
+  $("lista").addEventListener("pointerdown", (e) => {
+    const asa = e.target.closest(".asa"); if (!asa || !listaAbierta) return;
+    e.preventDefault(); fila = asa.closest("li"); fila.classList.add("arrastrando");
+    asa.setPointerCapture(e.pointerId); marcador = e.pointerId;
+  });
+  $("lista").addEventListener("pointermove", (e) => {
+    if (!fila || e.pointerId !== marcador) return;
+    const bajo = document.elementFromPoint(e.clientX, e.clientY), otra = bajo && bajo.closest("#lista li.tema");
+    if (!otra || otra === fila) return;
+    const r = otra.getBoundingClientRect();
+    otra.parentNode.insertBefore(fila, e.clientY < r.top + r.height / 2 ? otra : otra.nextSibling);
+  });
+  const soltar = () => {
+    if (!fila) return;
+    fila.classList.remove("arrastrando");
+    const orden = [...$("lista").querySelectorAll("li.tema")].map((li) => +li.dataset.i);
+    const l = listaPorId(listaAbierta); fila = null;
+    if (!l) return;
+    const nuevos = orden.map((i) => l.items[i]);
+    l.items.splice(0, l.items.length, ...nuevos);
+    guardarLista(l.id); pintar();
+  };
+  $("lista").addEventListener("pointerup", soltar);
+  $("lista").addEventListener("pointercancel", soltar);
+}
+
+// Añadir a una lista
+let paraLista = null;
+function abrirDialogoLista(it) {
+  paraLista = { p: it.p, s: it.s };
+  $("dlg-lista-tema").textContent = tituloDe(it.p) + (it.s && subtemas(it.p) > 1 ? " · tema " + it.s : "") + " — " + autorDe(it.p);
+  pintarDialogoLista(); $("dlg-lista-nueva").value = ""; $("dlg-lista").showModal();
+}
+function pintarDialogoLista() {
+  const esta = (l) => l.items.some((x) => x.p === paraLista.p && (x.s || 0) === (paraLista.s || 0));
+  $("dlg-lista-listas").innerHTML = listas.length ? listas.map((l) => `<li><label class="check"><input type="checkbox" data-id="${l.id}"${esta(l) ? " checked" : ""}> ${esc(l.nombre)} <small style="color:var(--suave)">(${l.items.length})</small></label></li>`).join("")
+    : `<li style="color:var(--suave)">Aún no tienes listas: crea una abajo.</li>`;
+}
+function alternarEnLista(id, poner) {
+  const l = listas.find((x) => x.id === id); if (!l || !paraLista) return;
+  const i = l.items.findIndex((x) => x.p === paraLista.p && (x.s || 0) === (paraLista.s || 0));
+  if (poner && i < 0) l.items.push(limpio(paraLista)); else if (!poner && i >= 0) l.items.splice(i, 1);
+  cambiado("listas");
+}
+
+// Listas en formato .m3u (las entiende cualquier reproductor de SID).
+function exportarM3u(l) {
+  const lineas = ["#EXTM3U", "#PLAYLIST:" + l.nombre];
+  for (const it of l.items) {
+    if (it.p.startsWith("local:")) continue;
+    lineas.push(`#EXTINF:${Math.round(duracion(it.p, it.s || 1) || -1)},${autorDe(it.p)} - ${tituloDe(it.p)}`);
+    if (it.s) lineas.push("#SUBTUNE:" + it.s);
+    lineas.push(HVSC + it.p.split("/").map(encodeURIComponent).join("/"));
+  }
+  descargar(new Blob([lineas.join("\n") + "\n"], { type: "audio/x-mpegurl" }), (l.nombre || "lista").replace(/[\\/:*?"<>|]+/g, " ") + ".m3u");
+}
+function importarM3u(txt, nombreArchivo) {
+  const items = []; let sub = 0, nombre = nombreArchivo.replace(/\.m3u8?$/i, "");
+  for (let linea of txt.split(/\r?\n/)) {
+    linea = linea.trim(); if (!linea) continue;
+    if (linea.startsWith("#PLAYLIST:")) { nombre = linea.slice(10).trim() || nombre; continue; }
+    const m = /^#SUBTUNE:(\d+)/.exec(linea); if (m) { sub = +m[1]; continue; }
+    if (linea.startsWith("#")) continue;
+    let p = decodeURIComponent(linea.replace(/\\/g, "/"));
+    const k = p.search(/\/(MUSICIANS|GAMES|DEMOS)\//i);
+    if (k < 0) { sub = 0; continue; }
+    p = p.slice(k).replace(/^\/musicians\//i, "/MUSICIANS/").replace(/^\/games\//i, "/GAMES/").replace(/^\/demos\//i, "/DEMOS/");
+    const s2 = /[?#&](?:s|subtune)=(\d+)/.exec(p); if (s2) { sub = +s2[1]; p = p.replace(/[?#].*$/, ""); }
+    if (porRuta.has(p)) items.push(sub ? { p, s: sub } : { p });
+    sub = 0;
+  }
+  if (!items.length) return avisar("No he encontrado temas de la HVSC en ese archivo.");
+  const l = { id: nuevoId(), nombre, items };
+  listas.push(l); cambiado("listas");
+  listaAbierta = l.id; vista = "listas"; pintar();
+  avisar("Lista «" + nombre + "» importada con " + items.length + " temas.");
+}
+function descargar(blob, nombre) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 
 // ---------- Audio ----------
 const worker = new Worker("worker.js", { type: "module" });
-let ctx = null, salida = null, audioEl = null;
+let ctx = null, salida = null, analizador = null, audioEl = null;
 let gen = 0, actual = null, cola = [], posCola = -1, reproduciendo = false;
 let fuentes = [], tramos = [], siguienteAt = 0, generado = 0, pedidos = 0, fin = false, durActual = DURACION_DEF, lento = 0;
+let silencios = [false, false, false];
+const bloque = () => Math.round(RATE * BLOQUE_S);
+const filtroActual = () => (ajustes.motor === "residfp" && Math.abs(ajustes.curva - 0.5) > 0.001 ? { filter6581Curve: +ajustes.curva } : null);
 
 function prepararAudio() {
   if (ctx) return;
   ctx = new (window.AudioContext || window.webkitAudioContext)();
+  RATE = ctx.sampleRate || 44100;   // el emulador genera directamente a la frecuencia del dispositivo
   salida = ctx.createGain(); salida.gain.value = 0.9;
+  analizador = ctx.createAnalyser(); analizador.fftSize = 2048; salida.connect(analizador);
   // En el móvil el sonido pasa por un elemento <audio>: así sigue sonando con la
   // pantalla apagada y aparecen los controles en la pantalla de bloqueo.
   const movil = /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -452,31 +719,35 @@ function prepararAudio() {
     const dest = ctx.createMediaStreamDestination();
     salida.connect(dest);
     audioEl = new Audio(); audioEl.srcObject = dest.stream;
-    audioEl.play().catch(() => { salida.disconnect(); salida.connect(ctx.destination); audioEl = null; });
+    audioEl.play().catch(() => { salida.disconnect(); salida.connect(analizador); salida.connect(ctx.destination); audioEl = null; });
   } else salida.connect(ctx.destination);
 }
-
 function pararFuentes() {
   fuentes.forEach((f) => { try { f.onended = null; f.stop(); } catch (e) {} });
   fuentes = []; tramos = []; pedidos = 0;
 }
+function tramoActual() {
+  if (!ctx) return null;
+  const t = ctx.currentTime;
+  for (let i = tramos.length - 1; i >= 0; i--) if (t >= tramos[i].at) return tramos[i];
+  return null;
+}
 function posicion() {
   if (!ctx || !tramos.length) return generado ? Math.min(generado / RATE, durActual) : 0;
-  const t = ctx.currentTime;
-  for (let i = tramos.length - 1; i >= 0; i--) if (t >= tramos[i].at) return Math.min(tramos[i].off + Math.min(t - tramos[i].at, tramos[i].dur), durActual);
-  return tramos[0].off;
+  const tr = tramoActual(); if (!tr) return tramos[0].off;
+  return Math.min(tr.off + Math.min(ctx.currentTime - tr.at, tr.dur), durActual);
 }
 function pedir() {
-  if (!actual || fin) return;
-  while (pedidos < 2 && (siguienteAt - ctx.currentTime) + pedidos * BLOQUE / RATE < ADELANTO) {
-    pedidos++; worker.postMessage({ t: "render", gen, frames: BLOQUE });
+  if (!actual || fin || !ctx) return;
+  while (pedidos < 3 && (siguienteAt - ctx.currentTime) + pedidos * BLOQUE_S < ADELANTO) {
+    pedidos++; worker.postMessage({ t: "render", gen, frames: bloque() });
   }
 }
-function programar(pcm, ms) {
+function programar(pcm, ms, regs) {
   pedidos = Math.max(0, pedidos - 1);
   const frames = pcm.length / 2;
   if (!frames) { fin = true; comprobarFin(); return; }
-  if (ms > BLOQUE / RATE * 1000 * 0.9) lento++;
+  if (ms > frames / RATE * 1000 * 0.9) lento++;
   let n = frames;
   const falta = durActual * RATE - generado;
   if (falta <= n) { n = Math.max(1, Math.floor(falta)); fin = true; }
@@ -485,8 +756,8 @@ function programar(pcm, ms) {
   const src = ctx.createBufferSource(); src.buffer = buf; src.connect(salida);
   const at = Math.max(siguienteAt, ctx.currentTime + 0.06);
   src.start(at);
-  tramos.push({ at, off: generado / RATE, dur: n / RATE });
-  if (tramos.length > 40) tramos.splice(0, tramos.length - 40);
+  tramos.push({ at, off: generado / RATE, dur: n / RATE, regs });
+  if (tramos.length > 80) tramos.splice(0, tramos.length - 80);
   siguienteAt = at + n / RATE; generado += n;
   fuentes.push(src);
   src.onended = () => { fuentes = fuentes.filter((f) => f !== src); pedir(); comprobarFin(); };
@@ -495,7 +766,6 @@ function programar(pcm, ms) {
 function comprobarFin() {
   if (fin && !fuentes.length && pedidos === 0 && reproduciendo) siguiente(true);
 }
-
 worker.onmessage = ({ data: m }) => {
   if (m.gen !== gen) return;
   if (m.t === "info") {
@@ -503,8 +773,9 @@ worker.onmessage = ({ data: m }) => {
     durActual = duracion(actual.p, m.song + 1, m.md5) || DURACION_DEF;
     if (actual.desde) generado = Math.floor(actual.desde * RATE);
     siguienteAt = ctx.currentTime + 0.05;
+    anotarHistorial();
     pintarReproductor(); medios(); pedir();
-  } else if (m.t === "pcm") programar(m.pcm, m.ms);
+  } else if (m.t === "pcm") programar(m.pcm, m.ms, m.regs);
   else if (m.t === "seeked") { siguienteAt = ctx.currentTime + 0.05; pedir(); }
   else if (m.t === "error") { avisar("No se ha podido reproducir: " + m.msg); reproduciendo = false; pintarReproductor(); }
 };
@@ -522,13 +793,14 @@ async function bytesDe(p) {
   return new Uint8Array(b);
 }
 
-async function tocar(p, song, desde) {
+// conCola: el tema viene de una lista (se recuerda si tenía subtema fijo).
+async function tocar(p, song, desde, opc) {
   prepararAudio();
   if (ctx.state === "suspended") ctx.resume();
   if (audioEl && audioEl.paused) audioEl.play().catch(() => {});
   pararFuentes(); gen++; fin = false; generado = 0; lento = 0;
   const g = gen;
-  actual = { p, song: song || 0, local: p.startsWith("local:"), desde: desde || 0 };
+  actual = { p, song: song || 0, local: p.startsWith("local:"), desde: desde || 0, fijo: !!(opc && opc.fijo) };
   if (!fichaDe || fichaDe.p !== p) { fichaDe = null; fichaPedida = null; }
   reproduciendo = true; durActual = DURACION_DEF;
   pintarReproductor(); repintarFilas();
@@ -540,47 +812,169 @@ async function tocar(p, song, desde) {
   }
   if (g !== gen) return;
   actual.bytes = bytes;
-  if (!actual.local && !cabeceras.has(p)) cabeceras.set(p, leerCabecera(bytes) || {});
+  if (!actual.local && !(cabeceras.get(p) || {}).autor) cabeceras.set(p, Object.assign({}, cabeceras.get(p), leerCabecera(bytes) || {}));
   pintarFicha();
   const songIdx = song ? song - 1 : (() => { const v = new DataView(bytes.buffer, bytes.byteOffset); return Math.max(0, v.getUint16(0x10) - 1); })();
   actual.song = songIdx + 1;
-  worker.postMessage({ t: "load", gen, bytes: bytes.slice(0).buffer, song: songIdx, motor: ajustes.motor, modelo: ajustes.modelo, desde: desde || 0 });
+  worker.postMessage({ t: "load", gen, bytes: bytes.slice(0).buffer, song: songIdx, motor: ajustes.motor, modelo: ajustes.modelo,
+    desde: desde || 0, rate: RATE, silencios, filtro: filtroActual() });
+}
+function anotarHistorial() {
+  if (!actual || actual.local || actual.anotado) return;
+  actual.anotado = true;
+  const s = actual.info && actual.info.songs > 1 ? actual.song : undefined;
+  const ult = historial[0];
+  if (ult && ult.p === actual.p && (ult.s || 0) === (s || 0)) { ult.t = Date.now(); }
+  else historial.unshift(limpio({ p: actual.p, s, t: Date.now() }));
+  if (historial.length > 200) historial.length = 200;
+  cambiado("historial");
+  if (vista === "listas" && listaAbierta === "hist") repintarFilas();
 }
 
 function reproducirDe(lista, i) {
-  cola = lista.slice(); posCola = i;
-  const it = cola[i]; tocar(it.p, it.s);
+  radio = null;
+  cola = lista.map((it) => ({ p: it.p, s: it.s })); posCola = i;
+  const it = cola[i]; tocar(it.p, it.s, 0, { fijo: !!it.s });
 }
+// Siguiente: los demás temas del mismo archivo (si está activado), luego la cola;
+// en ambos casos salta los más cortos que el límite elegido.
 function siguiente(auto) {
-  if (cola.length && posCola < cola.length - 1) { posCola++; tocar(cola[posCola].p, cola[posCola].s); return; }
-  if (auto) { reproduciendo = false; pararFuentes(); pintarReproductor(); repintarFilas(); }
+  if (auto && sueno.alAcabar) { sueno.alAcabar = false; return detener(); }
+  if (radio) return siguienteRadio();
+  if (actual && actual.info && ajustes.subtemas && !actual.fijo && !actual.local) {
+    for (let s = actual.song + 1; s <= actual.info.songs; s++) if (!esCorto(actual.p, s)) return tocar(actual.p, s, 0, { fijo: false });
+  }
+  for (let i = posCola + 1; i < cola.length; i++) {
+    const it = cola[i];
+    if (esCorto(it.p, it.s) && !(it.s == null && subtemas(it.p) > 1 && ajustes.subtemas)) continue;
+    posCola = i; return tocar(it.p, it.s, 0, { fijo: !!it.s });
+  }
+  if (auto) detener();
 }
+function detener() { reproduciendo = false; pararFuentes(); pintarReproductor(); repintarFilas(); medios(); }
 function anterior() {
-  if (posicion() > 4 || posCola <= 0) return saltar(0);
-  posCola--; tocar(cola[posCola].p, cola[posCola].s);
+  if (posicion() > 4 || posCola <= 0 || radio) return saltar(0);
+  posCola--; tocar(cola[posCola].p, cola[posCola].s, 0, { fijo: !!cola[posCola].s });
 }
 function alternar() {
   if (!actual) { if (ultimaLista.length) reproducirDe(ultimaLista, 0); return; }
   if (!reproduciendo) {
-    if (fin && !fuentes.length) return tocar(actual.p, actual.song);
+    if (fin && !fuentes.length) return tocar(actual.p, actual.song, 0, { fijo: actual.fijo });
     reproduciendo = true; ctx.resume(); if (audioEl) audioEl.play().catch(() => {});
   } else { reproduciendo = false; ctx.suspend(); }
   pintarReproductor(); repintarFilas(); medios();
 }
+// Saltar a un punto (también se usa para aplicar al instante voces y filtro).
 function saltar(s) {
   if (!actual || !actual.info) return;
   s = Math.max(0, Math.min(s, durActual - 1));
   pararFuentes(); gen++; fin = false;
   generado = Math.floor(s * RATE);
-  worker.postMessage({ t: "seek", gen, s });
+  worker.postMessage({ t: "seek", gen, s, silencios, filtro: filtroActual() });
   if (!reproduciendo) { reproduciendo = true; ctx.resume(); }
   pintarReproductor();
 }
-function cambiarSubtema(n) { if (actual) tocar(actual.p, n); }
+// Voces y filtro: se vuelve a generar desde el punto actual para oír el cambio ya.
+function aplicarAlMomento() {
+  if (!actual || !actual.info) return;
+  const era = reproduciendo; saltar(posicion());
+  if (!era) { reproduciendo = false; ctx.suspend(); pintarReproductor(); }
+}
+function cambiarSubtema(n) { if (actual) tocar(actual.p, n, 0, { fijo: true }); }
 function alAzar() {
   if (!paths.length) return;
-  const p = paths[Math.floor(Math.random() * paths.length)];
-  reproducirDe([{ p }], 0);
+  for (let i = 0; i < 20; i++) {
+    const p = paths[Math.floor(Math.random() * paths.length)];
+    if (!esCorto(p, 1) || i === 19) return reproducirDe([{ p }], 0);
+  }
+}
+
+// ---------- Radio ----------
+let radio = null, radioFiltro = leer("radio", { musico: "", decada: "", editora: "", originales: false, sindemos: false });
+function empezarRadio(f) {
+  radioFiltro = f; guardar("radio", f);
+  const m = norm(f.musico).split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
+  const base = paths.filter((p) => (!f.sindemos || !p.startsWith("/DEMOS/")) && (!m.length || m.some((w) => norm(autorDe(p)).includes(w))));
+  if (!base.length) return avisar("Ningún tema coincide con ese músico.");
+  radio = { f, base, ed: norm(f.editora).trim() };
+  cola = []; posCola = -1;
+  siguienteRadio();
+}
+async function siguienteRadio() {
+  const r = radio; if (!r) return;
+  for (let intento = 0; intento < 60; intento++) {
+    if (radio !== r) return;
+    const p = r.base[Math.floor(Math.random() * r.base.length)];
+    if (r.f.originales && tipoDe(p) !== "original") continue;
+    if (esCorto(p, 1)) continue;
+    if (r.f.decada || r.ed) {
+      const c = indice ? cabeceras.get(p) || {} : await cabeceraDe(p);
+      const a = anyoDe(p);
+      if (r.f.decada && !(a >= +r.f.decada && a < +r.f.decada + 10)) continue;
+      if (r.ed && !norm(c.publicado || "").includes(r.ed)) continue;
+    }
+    if (radio !== r) return;
+    return tocar(p, 0, 0, { fijo: false });
+  }
+  avisar("La radio no encuentra temas con esos filtros. Prueba a quitar alguno.");
+  radio = null; detener();
+}
+
+// ---------- Temporizador de apagado ----------
+const sueno = { hasta: 0, alAcabar: false, t: null };
+function ponerSueno(min) {
+  quitarSueno();
+  if (min === "fin") sueno.alAcabar = true;
+  else { sueno.hasta = Date.now() + min * 60000; sueno.t = setTimeout(apagarPoco, Math.max(0, min * 60000 - 8000)); }
+  pintarReproductor();
+}
+function quitarSueno() {
+  clearTimeout(sueno.t); sueno.hasta = 0; sueno.alAcabar = false;
+  if (salida && ctx) { salida.gain.cancelScheduledValues(ctx.currentTime); salida.gain.setValueAtTime(0.9, ctx.currentTime); }
+  pintarReproductor();
+}
+function apagarPoco() {
+  if (!ctx || !reproduciendo) { quitarSueno(); return; }
+  salida.gain.setValueAtTime(salida.gain.value, ctx.currentTime);
+  salida.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 8);
+  sueno.t = setTimeout(() => { if (reproduciendo) alternar(); quitarSueno(); }, 8200);
+}
+
+// ---------- Voces y osciloscopio ----------
+const NOTAS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+function notaDe(hz) {
+  if (hz < 16) return "—";
+  const n = Math.round(12 * Math.log2(hz / 440)) + 57;
+  return NOTAS[(n % 12 + 12) % 12] + Math.floor(n / 12);
+}
+function onda(ctrl) {
+  const o = []; if (ctrl & 0x10) o.push("triangular"); if (ctrl & 0x20) o.push("sierra"); if (ctrl & 0x40) o.push("cuadrada"); if (ctrl & 0x80) o.push("ruido");
+  return o.join("+") || "—";
+}
+function pintarVoces() {
+  if ($("voces").hidden) return;
+  const tr = tramoActual(), r = tr && tr.regs;
+  document.querySelectorAll(".voz").forEach((el) => {
+    const v = +el.dataset.v;
+    el.classList.toggle("mudo", silencios[v]);
+    el.querySelector("button").classList.toggle("on", !silencios[v]);
+    if (!r) return;
+    const f = r[v * 7] | (r[v * 7 + 1] << 8), ctrl = r[v * 7 + 4];
+    el.querySelector(".luz").classList.toggle("on", !!(ctrl & 1) && reproduciendo);
+    el.querySelector(".nota").textContent = (ctrl & 0xf0 ? notaDe(f * RELOJ_PAL / 16777216) + " · " + onda(ctrl) : "—");
+  });
+  const cv = $("osc"), g = cv.getContext("2d");
+  const w = Math.round(cv.clientWidth * (devicePixelRatio || 1)), h = Math.round(cv.clientHeight * (devicePixelRatio || 1));
+  if (cv.width !== w) cv.width = w; if (cv.height !== h) cv.height = h;
+  g.clearRect(0, 0, w, h);
+  if (!analizador) return;
+  const d = new Float32Array(analizador.fftSize); analizador.getFloatTimeDomainData(d);
+  let inicio = 0; for (let i = 1; i < d.length / 2; i++) if (d[i - 1] < 0 && d[i] >= 0) { inicio = i; break; }
+  const n = d.length / 2;
+  g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--vivo") || "#b6f2ff"; g.lineWidth = 1.5 * (devicePixelRatio || 1);
+  g.beginPath();
+  for (let i = 0; i < n; i++) { const x = i / n * w, y = h / 2 - d[inicio + i] * h * 0.9; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.stroke();
 }
 
 // ---------- Reproductor y pantalla de bloqueo ----------
@@ -604,7 +998,10 @@ function pintarReproductor() {
   $("r-fav").textContent = fav ? "★" : "☆"; $("r-fav").classList.toggle("si", fav);
   const mod = actual.info && actual.info.modelos && actual.info.modelos[0];
   $("r-chip").textContent = actual.info ? (ajustes.modelo === "auto" ? (mod && mod !== "UNKNOWN" && mod !== "ANY" ? mod.replace("MOS", "") : "6581") : ajustes.modelo.replace("MOS", "")) + " · " + (ajustes.motor === "residfp" ? "reSIDfp" : "SIDLite") : "Cargando…";
-  $("lento").hidden = !(lento > 3 && ajustes.motor === "residfp");
+  $("lento").hidden = !(lento > 8 && ajustes.motor === "residfp");
+  $("radio-on").hidden = !radio;
+  $("r-sueno").classList.toggle("on", !!(sueno.hasta || sueno.alAcabar));
+  $("r-lista").disabled = $("r-compartir").disabled = $("r-wav").disabled = actual.local;
   pintarFicha();
 }
 function tic() {
@@ -612,6 +1009,8 @@ function tic() {
     const p = posicion();
     $("r-pos").textContent = mmss(p); $("r-dur").textContent = mmss(durActual);
     if (!arrastrando) $("r-barra").value = Math.round(p / durActual * 1000);
+    $("r-sueno").textContent = sueno.hasta ? "⏾ " + mmss((sueno.hasta - Date.now()) / 1000) : sueno.alAcabar ? "⏾ al acabar" : "⏾";
+    pintarVoces();
   }
   requestAnimationFrame(tic);
 }
@@ -633,31 +1032,234 @@ if ("mediaSession" in navigator) {
   ms.setActionHandler("previoustrack", () => anterior());
   try { ms.setActionHandler("seekto", (d) => saltar(d.seekTime)); } catch (e) {}
 }
-function repintarFilas() { if (vista !== "explorar" || ultimaLista.length) { const y = $("lista").scrollTop; pintar(); $("lista").scrollTop = y; } }
-function avisar(txt) { const a = $("aviso"); a.hidden = false; a.textContent = txt; clearTimeout(avisar.t); avisar.t = setTimeout(() => { if (paths.length) a.hidden = true; }, 8000); }
-
+function repintarFilas() { const y = $("lista").scrollTop; if (vista === "explorar" && /^#e\//.test(carpeta) && carpeta.length <= 3) return; pintar(); $("lista").scrollTop = y; }
+function avisar(txt) { const a = $("aviso"); a.hidden = false; a.textContent = txt; a.classList.toggle("info", !/^No |^La radio no|^Ningún/.test(txt)); clearTimeout(avisar.t); avisar.t = setTimeout(() => { if (paths.length) a.hidden = true; }, 8000); }
 function alternarFav(p, s) {
   s = s || 0;
   const i = favs.findIndex((f) => f.p === p && (f.s || 0) === s);
   if (i >= 0) favs.splice(i, 1); else favs.push(s ? { p, s } : { p });
-  guardar("favs", favs); pintarReproductor(); repintarFilas();
+  cambiado("favs"); pintarReproductor(); repintarFilas();
+}
+
+// ---------- Compartir un tema con un enlace ----------
+function enlaceDe(p, s) { return location.origin + location.pathname + "#t=" + encodeURI(p) + (s ? "&s=" + s : ""); }
+async function compartir() {
+  if (!actual || actual.local) return;
+  const s = actual.info && actual.info.songs > 1 ? actual.song : 0;
+  const t = actual.info && actual.info.textos || [];
+  const url = enlaceDe(actual.p, s), titulo = (t[0] || tituloDe(actual.p)) + " — " + (t[1] || autorDe(actual.p));
+  if (navigator.share) { try { await navigator.share({ title: titulo, text: titulo + " (música de Commodore 64)", url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(url); avisar("Enlace copiado: " + url); } catch (e) { prompt("Copia este enlace:", url); }
+}
+function abrirCompartido() {
+  const m = /[#&]t=([^&]+)(?:&s=(\d+))?/.exec(location.hash); if (!m) return;
+  const p = decodeURI(m[1]);
+  if (!porRuta.has(p)) return;
+  compartido = m[2] ? { p, s: +m[2] } : { p };
+  history.replaceState(null, "", location.pathname);
+  vista = "buscar"; $("q").value = ""; pintar();
+}
+addEventListener("hashchange", () => { if (paths.length) abrirCompartido(); });
+
+// ---------- Exportar a WAV ----------
+let exportando = false;
+async function exportarWav() {
+  if (!actual || actual.local || exportando) return;
+  exportando = true;
+  const p = actual.p, song = actual.song, seg = Math.ceil(durActual), t = actual.info && actual.info.textos || [];
+  const nombre = ((t[1] || autorDe(p)) + " - " + (t[0] || tituloDe(p)) + (actual.info && actual.info.songs > 1 ? " (tema " + song + ")" : "")).replace(/[\\/:*?"<>|]+/g, " ") + ".wav";
+  const w = new Worker("worker.js", { type: "module" });
+  avisar("Preparando el WAV… 0 %");
+  try {
+    const bytes = await bytesDe(p);
+    const buf = await new Promise((ok, mal) => {
+      w.onmessage = ({ data: m }) => {
+        if (m.t === "progreso") { $("aviso").hidden = false; $("aviso").textContent = "Preparando el WAV… " + Math.round(m.f * 100) + " %"; }
+        else if (m.t === "wav") ok(m.buf); else if (m.t === "error") mal(new Error(m.msg));
+      };
+      w.postMessage({ t: "wav", bytes: bytes.slice(0).buffer, song: song - 1, motor: ajustes.motor, modelo: ajustes.modelo, segundos: seg, rate: 44100, silencios, filtro: filtroActual() });
+    });
+    descargar(new Blob([buf], { type: "audio/wav" }), nombre);
+    avisar("WAV listo: " + nombre + " (" + (buf.byteLength / 1048576).toFixed(1) + " MB)");
+  } catch (e) { avisar("No se ha podido crear el WAV (" + (e.message || e) + ")."); }
+  w.terminate(); exportando = false;
+}
+
+// ---------- Almacenamiento ----------
+async function pintarEspacio() {
+  let n = 0, bytes = 0;
+  try {
+    const c = await caches.open("sid-temas"), ks = await c.keys(); n = ks.length;
+    for (const k of ks) { const r = await c.match(k); if (r) bytes += (await r.arrayBuffer()).byteLength; }
+  } catch (e) {}
+  let perm = false; try { perm = navigator.storage && await navigator.storage.persisted(); } catch (e) {}
+  $("espacio").textContent = n.toLocaleString("es-ES") + (n === 1 ? " canción guardada" : " canciones guardadas") + " (" + (bytes / 1048576).toFixed(1) + " MB)."
+    + (perm ? " El navegador las conserva aunque le falte espacio." : " Si el navegador se queda sin espacio, podría borrarlas; se vuelven a descargar al escucharlas.");
+}
+async function guardarTodos(items, boton) {
+  const lista = items.filter((it) => !it.p.startsWith("local:"));
+  let hechos = 0, fallos = 0, i = 0;
+  const etiqueta = boton.textContent; boton.disabled = true;
+  const trabajar = async () => {
+    while (i < lista.length) {
+      const it = lista[i++];
+      try { const b = await bytesDe(it.p); if (!cabeceras.has(it.p)) cabeceras.set(it.p, leerCabecera(b) || {}); } catch (e) { fallos++; }
+      hechos++; boton.textContent = "Guardando " + hechos + " de " + lista.length + "…";
+    }
+  };
+  await Promise.all([trabajar(), trabajar(), trabajar(), trabajar()]);
+  boton.textContent = fallos ? "Guardados " + (hechos - fallos) + " (" + fallos + " sin conexión)" : "✓ Guardados para escuchar sin conexión";
+  setTimeout(() => { boton.textContent = etiqueta; boton.disabled = false; }, 6000);
+}
+if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then((p) => { if (!p) navigator.storage.persist().catch(() => {}); }).catch(() => {});
+
+// ---------- Sincronización con Firebase (opcional) ----------
+// Usa la misma configuración y la misma sesión que Marasmo si están en este
+// navegador; si no, se puede pegar la configuración en ajustes.
+const FIREBASE = null;   // configuración fija para quien no tenga Marasmo (se puede rellenar)
+const sync = (() => {
+  const VER = "10.12.2", BASE = "https://www.gstatic.com/firebasejs/" + VER + "/";
+  let fb = null, uid = null, email = "", estado = "off", msg = "", quitar = null, t = null, remoto = {};
+  const config = () => { try { return JSON.parse(localStorage.getItem("sid:fbconfig") || "null") || FIREBASE || JSON.parse(localStorage.getItem("marasmo:fbconfig") || "null"); } catch (e) { return null; } };
+  const origen = () => localStorage.getItem("sid:fbconfig") ? "pegada" : FIREBASE ? "fija" : localStorage.getItem("marasmo:fbconfig") ? "marasmo" : "";
+  function poner(e, m) { estado = e; msg = m || ""; pintarSync(); }
+  async function cargar() {
+    if (fb) return fb;
+    const cfg = config(); if (!cfg) throw new Error("Falta la configuración de Firebase.");
+    const m = await Promise.all([import(BASE + "firebase-app.js"), import(BASE + "firebase-auth.js"), import(BASE + "firebase-firestore.js")]);
+    const app = m[0].initializeApp(cfg);
+    fb = { Au: m[1], F: m[2], auth: m[1].getAuth(app), db: m[2].getFirestore(app) };
+    return fb;
+  }
+  function ref() { return fb.F.doc(fb.db, "users", uid, "sid", "datos"); }
+  async function arrancar() {
+    if (!config()) return poner("off");
+    poner("conectando");
+    try { await cargar(); } catch (e) { return poner("error", "No se ha podido cargar Firebase: " + (e.message || e)); }
+    fb.Au.onAuthStateChanged(fb.auth, (u) => {
+      if (quitar) { quitar(); quitar = null; }
+      uid = u ? u.uid : null; email = u ? (u.email || "") : "";
+      if (!u) return poner("fuera");
+      poner("conectando");
+      quitar = fb.F.onSnapshot(ref(), (snap) => {
+        remoto = snap.exists() ? snap.data() : {};
+        let traer = false, subir = false;
+        for (const k of ["favs", "listas", "historial"]) {
+          const r = remoto[k];
+          if (r && r.ts > (marcas[k] || 0)) {
+            if (k === "favs") favs = r.d || []; else if (k === "listas") listas = r.d || []; else historial = r.d || [];
+            marcas[k] = r.ts; guardar(k, r.d || []); traer = true;
+          } else if (!r || (marcas[k] || 0) > r.ts) subir = true;
+        }
+        if (traer) { guardar("marcas", marcas); pintar(); pintarReproductor(); }
+        if (subir) api.subir();
+        poner("ok");
+      }, (e) => poner("error", e.code === "permission-denied" ? "Firestore ha rechazado el acceso: revisa las reglas de seguridad." : (e.message || e)));
+    });
+  }
+  const api = {
+    arrancar,
+    subir() {
+      if (!uid || !fb) return;
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        const datos = {};
+        for (const k of ["favs", "listas", "historial"]) {
+          // Lo que nunca se ha tocado en este dispositivo sube con fecha 0, para no pisar lo de otro.
+          if (!remoto[k] || (marcas[k] || 0) > remoto[k].ts) datos[k] = { ts: marcas[k] || 0, d: limpio({ favs, listas, historial }[k]) };
+        }
+        if (!Object.keys(datos).length) return;
+        try { await fb.F.setDoc(ref(), datos, { merge: true }); } catch (e) { poner("error", e.message || String(e)); }
+      }, 1200);
+    },
+    async entrarGoogle() { try { await cargar(); await fb.Au.signInWithPopup(fb.auth, new fb.Au.GoogleAuthProvider()); } catch (e) { poner("fuera", amable(e)); } },
+    async entrarCorreo(c, p, crear) {
+      try { await cargar(); await (crear ? fb.Au.createUserWithEmailAndPassword : fb.Au.signInWithEmailAndPassword)(fb.auth, c, p); } catch (e) { poner("fuera", amable(e)); }
+    },
+    async salir() { try { await fb.Au.signOut(fb.auth); } catch (e) {} },
+    guardarConfig(txt) {
+      const mm = /\{[\s\S]*\}/.exec(txt || ""); if (!mm) throw new Error("Copia el bloque que empieza por { y termina en }.");
+      const c = JSON.parse(mm[0].replace(/(^|\s)\/\/.*$/gm, "$1").replace(/'/g, '"').replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":').replace(/,\s*}/g, "}"));
+      if (!c.apiKey || !c.projectId || !c.appId) throw new Error("Faltan datos (apiKey, projectId o appId).");
+      localStorage.setItem("sid:fbconfig", JSON.stringify(c)); fb = null; arrancar();
+    },
+    estado: () => ({ estado, msg, email, origen: origen() })
+  };
+  function amable(e) {
+    const c = e && (e.code || "");
+    return ({ "auth/invalid-credential": "Correo o contraseña incorrectos.", "auth/wrong-password": "Correo o contraseña incorrectos.",
+      "auth/user-not-found": "No hay ninguna cuenta con ese correo.", "auth/email-already-in-use": "Ese correo ya tiene cuenta: usa «Entrar».",
+      "auth/weak-password": "La contraseña es demasiado corta (mínimo 6 caracteres).", "auth/popup-blocked": "El navegador ha bloqueado la ventana de Google: usa correo y contraseña.",
+      "auth/popup-closed-by-user": "Has cerrado la ventana de Google antes de terminar.", "auth/unauthorized-domain": "Falta autorizar este dominio en Firebase (Authentication › Settings › Authorized domains).",
+      "auth/network-request-failed": "Sin conexión." })[c] || (e && e.message) || "Error desconocido";
+  }
+  return api;
+})();
+function pintarSync() {
+  const s = sync.estado(), el = $("sync");
+  if (s.estado === "off") {
+    el.innerHTML = `<p>Para llevar tus favoritos, listas e historial a otros dispositivos, pega la configuración web de tu proyecto de Firebase (Configuración del proyecto › Tus apps). Si usas Marasmo en este navegador, se coge sola.</p>
+      <textarea id="sync-config" placeholder="const firebaseConfig = { apiKey: ... }"></textarea>
+      <div class="fila"><button class="mini" id="sync-guardar" type="button">Guardar configuración</button></div><p id="sync-msg"></p>`;
+    $("sync-guardar").onclick = () => { try { sync.guardarConfig($("sync-config").value); } catch (e) { $("sync-msg").textContent = e.message; } };
+    return;
+  }
+  const deMarasmo = s.origen === "marasmo" ? " Usa la configuración de Marasmo de este navegador." : "";
+  if (s.estado === "fuera") {
+    el.innerHTML = `<p>Entra con la misma cuenta en todos tus dispositivos.${deMarasmo}</p>
+      <div class="fila"><button class="mini" id="sync-google" type="button">Entrar con Google</button></div>
+      <div class="fila"><input type="email" id="sync-correo" placeholder="Correo" autocomplete="email"><input type="password" id="sync-clave" placeholder="Contraseña" autocomplete="current-password"></div>
+      <div class="fila"><button class="mini" id="sync-entrar" type="button">Entrar</button><button class="mini" id="sync-crear" type="button">Crear cuenta</button></div>
+      <p>${esc(s.msg)}</p>`;
+    $("sync-google").onclick = () => sync.entrarGoogle();
+    $("sync-entrar").onclick = () => sync.entrarCorreo($("sync-correo").value, $("sync-clave").value, false);
+    $("sync-crear").onclick = () => sync.entrarCorreo($("sync-correo").value, $("sync-clave").value, true);
+    return;
+  }
+  el.innerHTML = `<p>${s.estado === "ok" ? "✓ Sincronizado" : s.estado === "error" ? "⚠ " + esc(s.msg) : "Conectando…"}${s.email ? " · " + esc(s.email) : ""}.${deMarasmo}</p>
+    ${s.email ? `<div class="fila"><button class="mini" id="sync-salir" type="button">Cerrar sesión</button></div><p>Cerrar sesión aquí también la cierra en Marasmo en este navegador.</p>` : ""}`;
+  if ($("sync-salir")) $("sync-salir").onclick = () => sync.salir();
 }
 
 // ---------- Eventos ----------
 let arrastrando = false;
-$("vistas").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; vista = b.dataset.v; guardar("vista", vista); pintar(); if (vista === "buscar") $("q").focus(); };
+$("vistas").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; vista = b.dataset.v; guardar("vista", vista); if (vista === "listas" && b.classList.contains("on")) listaAbierta = null; pintar(); $("lista").scrollTop = 0; if (vista === "buscar") $("q").focus(); };
 $("modos").onclick = (e) => { const b = e.target.closest("button[data-m]"); if (!b) return; modo = b.dataset.m; guardar("modo", modo); pintar(); $("q").focus(); };
-let tq; $("q").oninput = () => { clearTimeout(tq); tq = setTimeout(pintar, 120); };
+let tq; $("q").oninput = () => { compartido = null; clearTimeout(tq); tq = setTimeout(pintar, 120); };
 $("ruta").onclick = (e) => { const b = e.target.closest("[data-c]"); if (b) { carpeta = b.dataset.c; pintar(); } };
 $("lista").onclick = (e) => {
   if (e.target.closest("[data-abrir]")) return $("archivo").click();
-  const d = e.target.closest(".dir"); if (d) { carpeta = d.dataset.c; pintar(); $("lista").scrollTop = 0; return; }
+  const d = e.target.closest(".dir");
+  if (d && d.dataset.listaid) { listaAbierta = d.dataset.listaid; pintar(); $("lista").scrollTop = 0; return; }
+  if (d) { carpeta = d.dataset.c; pintar(); $("lista").scrollTop = 0; return; }
   const f = e.target.closest("[data-fav]"); if (f) { const it = ultimaLista[+f.dataset.fav]; alternarFav(it.p, it.s); return; }
+  const ls = e.target.closest("[data-lista]"); if (ls) { abrirDialogoLista(ultimaLista[+ls.dataset.lista]); return; }
+  const q = e.target.closest("[data-quitar]");
+  if (q) { const l = listaPorId(listaAbierta); if (l) { l.items.splice(+q.dataset.quitar, 1); guardarLista(l.id); pintar(); } return; }
+  if (e.target.closest(".asa")) return;
   const t = e.target.closest("[data-i]"); if (!t) return;
   const i = +t.dataset.i, it = ultimaLista[i];
   if (actual && actual.p === it.p && (!it.s || it.s === actual.song)) return alternar();
   reproducirDe(ultimaLista, i);
 };
+activarArrastre();
+$("cabecera").onclick = async (e) => {
+  const j = e.target.closest("[data-p]"); if (j) { const i = ultimaLista.findIndex((x) => x.p === j.dataset.p); return reproducirDe(ultimaLista, Math.max(0, i)); }
+  const b = e.target.closest("[data-accion]"); if (!b) return;
+  const a = b.dataset.accion, l = listaAbierta && listaPorId(listaAbierta);
+  if (a === "tocar-todo" || a === "tocar-lista") { if (ultimaLista.length) reproducirDe(ultimaLista, 0); }
+  else if (a === "mezclar-lista") { const m = ultimaLista.slice().sort(() => Math.random() - 0.5); if (m.length) reproducirDe(m, 0); }
+  else if (a === "guardar-todo") guardarTodos(ultimaLista, b);
+  else if (a === "volver-listas") { listaAbierta = null; pintar(); }
+  else if (a === "nueva-lista") { const n = prompt("Nombre de la lista:"); if (n && n.trim()) { const nl = { id: nuevoId(), nombre: n.trim(), items: [] }; listas.push(nl); cambiado("listas"); listaAbierta = nl.id; pintar(); } }
+  else if (a === "importar-m3u") $("archivo-m3u").click();
+  else if (a === "exportar-m3u" && l) exportarM3u(l);
+  else if (a === "renombrar-lista" && l) { const n = prompt("Nuevo nombre:", l.nombre); if (n && n.trim()) { l.nombre = n.trim(); cambiado("listas"); pintar(); } }
+  else if (a === "borrar-lista" && l && confirm("¿Borrar la lista «" + l.nombre + "»?")) { listas = listas.filter((x) => x.id !== l.id); cambiado("listas"); listaAbierta = null; pintar(); }
+  else if (a === "vaciar-historial" && confirm("¿Vaciar el historial?")) { historial = []; cambiado("historial"); pintar(); }
+};
+const abrirMusico = (dir) => { vista = "explorar"; carpeta = dir; $("dlg-ficha").open && $("dlg-ficha").close(); pintar(); $("lista").scrollTop = 0; };
+document.addEventListener("click", (e) => { const m = e.target.closest("[data-musico]"); if (m) { e.preventDefault(); abrirMusico(m.dataset.musico); } });
 $("r-play").onclick = alternar;
 const abrirFicha = () => { if (!ajustes.ficha || matchMedia("(min-width: 1000px)").matches) return; const c = $("dlg-cuerpo"); c.innerHTML = c.dataset.pendiente || ""; c.dataset.html = c.innerHTML; $("dlg-ficha").showModal(); };
 $("r-portada").onclick = abrirFicha;
@@ -668,7 +1270,38 @@ $("r-sub").onchange = (e) => cambiarSubtema(+e.target.value);
 $("r-fav").onclick = () => { if (actual) alternarFav(actual.p, actual.info && actual.info.songs > 1 ? actual.song : 0); };
 $("r-barra").oninput = () => { arrastrando = true; $("r-pos").textContent = mmss($("r-barra").value / 1000 * durActual); };
 $("r-barra").onchange = () => { arrastrando = false; saltar($("r-barra").value / 1000 * durActual); };
+$("r-voces").onclick = () => { $("voces").hidden = !$("voces").hidden; $("r-voces").classList.toggle("on", !$("voces").hidden); pintarFicha(); };
+document.querySelectorAll(".voz button").forEach((b) => b.onclick = () => {
+  const v = +b.parentNode.dataset.v; silencios[v] = !silencios[v];
+  aplicarAlMomento();
+});
+$("r-lista").onclick = () => { if (actual) abrirDialogoLista({ p: actual.p, s: actual.info && actual.info.songs > 1 ? actual.song : undefined }); };
+$("r-compartir").onclick = compartir;
+$("r-wav").onclick = exportarWav;
+$("r-sueno").onclick = () => { $("sueno-estado").textContent = sueno.hasta ? "Se apagará en " + mmss((sueno.hasta - Date.now()) / 1000) + "." : sueno.alAcabar ? "Se apagará al acabar este tema." : ""; $("dlg-sueno").showModal(); };
+$("sueno-opciones").onclick = (e) => { const b = e.target.closest("[data-min]"); if (!b) return; ponerSueno(b.dataset.min === "fin" ? "fin" : +b.dataset.min); $("dlg-sueno").close(); };
+$("dlg-sueno").onclose = () => { if ($("dlg-sueno").returnValue === "quitar") quitarSueno(); $("dlg-sueno").returnValue = ""; };
+$("dlg-lista-listas").onchange = (e) => { const c = e.target.closest("[data-id]"); if (c) { alternarEnLista(c.dataset.id, c.checked); pintarDialogoLista(); if (vista === "listas") pintar(); } };
+$("dlg-lista-crear").onclick = () => {
+  const n = $("dlg-lista-nueva").value.trim(); if (!n || !paraLista) return;
+  listas.push({ id: nuevoId(), nombre: n, items: [limpio(paraLista)] }); cambiado("listas");
+  $("dlg-lista-nueva").value = ""; pintarDialogoLista(); if (vista === "listas") pintar();
+};
+$("archivo-m3u").onchange = async (e) => { const f = e.target.files[0]; if (f) importarM3u(await f.text(), f.name); e.target.value = ""; };
 $("azar").onclick = alAzar;
+$("radio").onclick = () => {
+  const f = radioFiltro;
+  $("radio-musico").value = f.musico || ""; $("radio-decada").value = f.decada || ""; $("radio-editora").value = f.editora || "";
+  $("radio-originales").checked = !!f.originales; $("radio-sindemos").checked = !!f.sindemos;
+  $("dlg-radio").showModal();
+};
+$("dlg-radio").onclose = () => {
+  if ($("dlg-radio").returnValue !== "empezar") return;
+  $("dlg-radio").returnValue = "";
+  if (!paths.length) return avisar("El catálogo aún no está disponible.");
+  empezarRadio({ musico: $("radio-musico").value.trim(), decada: $("radio-decada").value, editora: $("radio-editora").value.trim(), originales: $("radio-originales").checked, sindemos: $("radio-sindemos").checked });
+};
+$("radio-parar").onclick = () => { radio = null; pintarReproductor(); };
 $("abrir").onclick = () => $("archivo").click();
 $("archivo").onchange = async (e) => {
   const fs = [...e.target.files]; if (!fs.length) return;
@@ -677,18 +1310,34 @@ $("archivo").onchange = async (e) => {
   reproducirDe(ultimaLista, ultimaLista.findIndex((it) => it.p === "local:" + fs[0].name));
   e.target.value = "";
 };
-$("ajustes").onclick = () => $("panel").showModal();
+$("ajustes").onclick = () => { pintarSync(); pintarEspacio(); $("panel").showModal(); };
 $("motor").value = ajustes.motor; $("modelo").value = ajustes.modelo; $("conFicha").checked = ajustes.ficha;
-$("conFicha").onchange = (e) => { e.stopPropagation(); ajustes.ficha = $("conFicha").checked; guardar("ajustes", ajustes); pintarFicha(); };
-$("panel").onchange = () => {
+$("conSubtemas").checked = ajustes.subtemas; $("corto").value = String(ajustes.corto); $("curva").value = ajustes.curva;
+$("curva").disabled = ajustes.motor !== "residfp";
+$("conFicha").onchange = (e) => { e.stopPropagation(); ajustes.ficha = $("conFicha").checked; guardar("ajustes", ajustes); pintarFicha(); pintar(); };
+$("conSubtemas").onchange = (e) => { e.stopPropagation(); ajustes.subtemas = $("conSubtemas").checked; guardar("ajustes", ajustes); };
+$("corto").onchange = (e) => { e.stopPropagation(); ajustes.corto = +$("corto").value; guardar("ajustes", ajustes); };
+const aplicarCurva = () => { ajustes.curva = +$("curva").value; guardar("ajustes", ajustes); aplicarAlMomento(); };
+$("curva").onchange = (e) => { e.stopPropagation(); aplicarCurva(); };
+$("curva").oninput = (e) => e.stopPropagation();
+$("curva-normal").onclick = () => { $("curva").value = 0.5; aplicarCurva(); };
+$("modelo").onchange = $("motor").onchange = (e) => {
+  e.stopPropagation();
   ajustes.motor = $("motor").value; ajustes.modelo = $("modelo").value; guardar("ajustes", ajustes);
-  if (actual && actual.info) tocar(actual.p, actual.song, posicion());
+  $("curva").disabled = ajustes.motor !== "residfp";
+  if (actual && actual.info) tocar(actual.p, actual.song, posicion(), { fijo: actual.fijo });
 };
-$("lento").onclick = () => { $("motor").value = "sidlite"; $("panel").onchange(); };
+$("borrar-temas").onclick = async () => {
+  if (!confirm("¿Borrar las canciones guardadas del reproductor? Se volverán a descargar al escucharlas.")) return;
+  try { await caches.delete("sid-temas"); } catch (e) {}
+  pintarEspacio();
+};
+$("lento").onclick = () => { $("motor").value = "sidlite"; $("motor").onchange({ stopPropagation() {} }); };
 document.addEventListener("keydown", (e) => {
   if (e.target.matches("input, select, textarea")) return;
   if (e.code === "Space") { e.preventDefault(); alternar(); }
 });
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
-pintar(); tic(); cargarCatalogo().then(cargarStil);
+pintar(); tic(); sync.arrancar();
+cargarCatalogo().then(cargarStil).then(cargarIndice);

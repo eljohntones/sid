@@ -74,6 +74,6 @@ def main():
     total = sum(len(v) for v in datos.values())
     if total < 1000:
         sys.exit("Demasiados pocos temas (%d): algo ha fallado." % total)
-    json.dump({"temas": total, "d": dict(sorted(datos.items()))}, sys.stdout, ensure_ascii=False, separators=(",", ":"))
+    json.dump({"temas": total, "d": {k: dict(sorted(v.items())) for k, v in sorted(datos.items())}}, sys.stdout, ensure_ascii=False, separators=(",", ":"))
 
 main()
