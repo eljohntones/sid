@@ -118,6 +118,14 @@ label.check input { width: 18px; height: 18px; accent-color: var(--acento); }
 .mini:hover, .mini.on { border-color: var(--acento); color: var(--texto); }
 .mini.on { background: var(--acento); color: #fff; }
 .mas { background: none; border: 0; font-size: 18px; color: var(--suave); padding: 4px 6px; flex: none; }
+.editar { background: none; border: 0; font-size: 17px; color: var(--suave); padding: 4px 6px; flex: none; }
+.editar:hover, .mas:hover { color: var(--acento); }
+.rayos-pie { display: flex; justify-content: flex-end; }
+#rayos { border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; font: 14px/1.45 system-ui, sans-serif; color: var(--texto); }
+#rayos p { margin: 0 0 6px; }
+#rayos b { color: var(--vivo); font-family: var(--mono); font-size: 13px; }
+#rayos .tecnicas { color: var(--suave); font-size: 13px; margin-top: 8px; }
+#rayos .tecnicas a { color: var(--acento); }
 .quitar { background: none; border: 0; color: var(--suave); padding: 4px 8px; flex: none; }
 .asa { flex: none; width: 22px; text-align: center; color: var(--suave); cursor: grab; touch-action: none; user-select: none; font-size: 18px; }
 #lista li.arrastrando { opacity: .6; background: var(--panel); }
@@ -226,6 +234,7 @@ dialog { max-height: 88vh; overflow-y: auto; }
     <span id="radio-on" hidden>📻 Radio <button class="mini" id="radio-parar">Parar</button></span>
     <button class="mini" id="r-voces" title="Voces del chip">Voces</button>
     <button class="mini" id="r-lista" title="Añadir a una lista">+ Lista</button>
+    <button class="mini" id="r-editar" title="Abrir esta canción en Componer para cambiarla" hidden>✎ Editar</button>
     <button class="mini" id="r-compartir" title="Compartir este tema">Compartir</button>
     <button class="mini" id="r-wav" title="Guardar como WAV">WAV</button>
     <button class="mini" id="r-sueno" title="Temporizador de apagado">⏾</button>
@@ -236,6 +245,9 @@ dialog { max-height: 88vh; overflow-y: auto; }
     <div class="voz" data-v="0"><button class="mini">Voz 1</button><span class="luz"></span><span class="nota">—</span></div>
     <div class="voz" data-v="1"><button class="mini">Voz 2</button><span class="luz"></span><span class="nota">—</span></div>
     <div class="voz" data-v="2"><button class="mini">Voz 3</button><span class="luz"></span><span class="nota">—</span></div>
+    <div class="voz" data-v="3" hidden><button class="mini">Voz 4</button><span class="luz"></span><span class="nota">—</span></div>
+    <div class="rayos-pie"><button class="mini" id="rayos-b" title="Explica con palabras qué hace cada voz mientras suena">¿Cómo está hecho?</button></div>
+    <div id="rayos" hidden aria-live="polite"></div>
   </div>
 </section>
 <input type="file" id="archivo" accept=".sid,audio/prs.sid,application/octet-stream" multiple hidden>

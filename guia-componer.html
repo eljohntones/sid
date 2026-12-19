@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guía de Componer: cómo hacer chipmusic</title>
+<meta name="description" content="Guía completa de Componer, el tracker del reproductor SID: lo mínimo para empezar, las máquinas y sus chips, música básica, diseño de sonidos, técnicas clásicas, el modo tracker y recetas paso a paso.">
+<meta name="theme-color" content="#3f32a8">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root { --fondo: #17153a; --panel: #221f52; --linea: #3a3678; --texto: #ecebff; --suave: #a9a6dc; --acento: #9bd35a; --vivo: #b6f2ff; --estrella: #ffd166; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 70px; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.barra { position: sticky; top: 0; z-index: 2; background: var(--fondo); border-bottom: 1px solid var(--linea); padding: max(10px, env(safe-area-inset-top)) 16px 10px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.barra a.volver { color: var(--texto); text-decoration: none; border: 1px solid var(--linea); border-radius: 10px; padding: 8px 12px; font-size: 15px; white-space: nowrap; }
+.barra a.volver:hover { border-color: var(--acento); }
+.barra b { font: 700 17px var(--mono); flex: 1; }
+.barra b span { color: var(--acento); }
+main { max-width: 800px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font: 700 clamp(28px, 6vw, 40px)/1.1 var(--mono); margin: 8px 0 16px; }
+h2 { font-size: 26px; line-height: 1.2; margin: 52px 0 10px; padding-top: 12px; border-top: 1px solid var(--linea); }
+h2 small { display: block; font-size: 14px; color: var(--suave); font-weight: 400; margin-top: 4px; }
+h3 { font-size: 19px; margin: 28px 0 6px; color: var(--vivo); }
+h4 { font-size: 16px; margin: 18px 0 4px; color: var(--estrella); }
+.intro { font-size: 19px; }
+.indice { background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; padding: 12px 20px; margin: 20px 0; }
+.indice ol { margin: 6px 0; padding-left: 22px; }
+.indice > ol > li { margin: 6px 0; font-weight: 600; }
+.indice ol ol { font-weight: 400; font-size: 15px; columns: 2; column-gap: 24px; }
+.indice a { color: var(--texto); text-decoration: none; }
+.indice a:hover { color: var(--acento); text-decoration: underline; }
+.minimo { background: linear-gradient(180deg, #24304a, var(--panel)); border: 1px solid var(--acento); border-radius: 14px; padding: 4px 20px 14px; }
+.b { display: inline-block; font: 600 14px var(--mono); background: var(--panel); border: 1px solid var(--linea); border-radius: 7px; padding: 1px 7px; white-space: nowrap; }
+code, .m { font-family: var(--mono); font-size: 15px; background: #120f30; border: 1px solid var(--linea); border-radius: 6px; padding: 1px 6px; color: var(--vivo); }
+pre { font: 14px/1.5 var(--mono); background: #120f30; border: 1px solid var(--linea); border-radius: 10px; padding: 12px 14px; overflow-x: auto; color: var(--vivo); }
+dl { margin: 10px 0; }
+dt { font-weight: 700; margin-top: 14px; }
+dd { margin: 2px 0 0 0; color: var(--suave); }
+dd b, li b, td b { color: var(--texto); }
+p, li { color: var(--texto); }
+.truco { background: var(--panel); border-left: 3px solid var(--estrella); border-radius: 0 10px 10px 0; padding: 10px 14px; margin: 14px 0; color: var(--suave); }
+.truco strong { color: var(--estrella); }
+.ojo { background: var(--panel); border-left: 3px solid #ff7a90; border-radius: 0 10px 10px 0; padding: 10px 14px; margin: 14px 0; color: var(--suave); }
+.ojo strong { color: #ff7a90; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+th, td { border: 1px solid var(--linea); padding: 6px 8px; text-align: left; vertical-align: top; }
+th { background: var(--panel); color: var(--vivo); font-weight: 600; }
+td { color: var(--suave); }
+.tabla-scroll { overflow-x: auto; }
+a { color: var(--vivo); }
+.pie { color: var(--suave); font-size: 14px; margin-top: 48px; }
+@media (max-width: 600px) { .indice ol ol { columns: 1; } body { font-size: 16px; } }
+</style>
+</head>
+<body>
+<div class="barra">
+  <b><span>♫</span> Guía de Componer</b>
+  <a class="volver" href="./">← Volver</a>
+  <a class="volver" href="ayuda.html">Guía del reproductor</a>
+</div>
+<main>
+<h1>Cómo hacer chipmusic con Componer</h1>
+<p class="intro">Componer es el tracker del reproductor SID: un programa para escribir música que suena en los chips de sonido del Commodore 64, el Amstrad CPC, el ZX Spectrum, el Atari ST y la Game Boy, emulados uno a uno. Esta guía sirve para empezar sin saber nada y para llegar lejos: explica cada botón, pero también cómo funcionan los chips, la música básica que hace falta y los trucos con los que se hizo la música de los videojuegos de los ochenta y noventa.</p>
+<p>Si tienes prisa, lee solo el primer capítulo: con él puedes hacer tu primera canción en unos minutos. El resto está para cuando quieras más.</p>
+
+<nav class="indice" aria-label="Índice">
+<b>Índice</b>
+<ol>
+  <li><a href="#minimo">Lo mínimo que tienes que saber para empezar</a></li>
+  <li><a href="#chipmusic">Qué es la chipmusic</a></li>
+  <li><a href="#chips">Cómo suena un chip</a>
+    <ol><li><a href="#voces">Voces</a></li><li><a href="#ondas">Formas de onda</a></li><li><a href="#fotogramas">Fotogramas y velocidad</a></li><li><a href="#envolventes">Envolventes</a></li></ol></li>
+  <li><a href="#maquinas">Las máquinas</a>
+    <ol><li><a href="#sid">Commodore 64 (SID)</a></li><li><a href="#ay">Amstrad, Spectrum y Atari ST (AY)</a></li><li><a href="#gameboy">Game Boy</a></li><li><a href="#comparar">Cuál elegir</a></li></ol></li>
+  <li><a href="#musica">La música que necesitas</a>
+    <ol><li><a href="#notas">Notas y octavas</a></li><li><a href="#ritmo">Ritmo, filas y tempo</a></li><li><a href="#escalas">Escalas</a></li><li><a href="#acordes">Acordes y progresiones</a></li><li><a href="#papeles">Bajo, batería, acordes y melodía</a></li></ol></li>
+  <li><a href="#guiado">El modo guiado, a fondo</a>
+    <ol><li><a href="#pantalla">La pantalla</a></li><li><a href="#editar-notas">Poner, mover y borrar notas</a></li><li><a href="#efectos-nota">Efectos de una nota</a></li><li><a href="#instrumentos">Instrumentos</a></li><li><a href="#escala-ayuda">Escala</a></li><li><a href="#secciones">Secciones</a></li><li><a href="#teclado">Teclado y MIDI</a></li></ol></li>
+  <li><a href="#sonidos">Diseñar sonidos</a>
+    <ol><li><a href="#adsr">Ataque, caída, sostenido y relajación</a></li><li><a href="#pwm">El pulso que cambia</a></li><li><a href="#filtro">El filtro del SID</a></li><li><a href="#zumbador">El zumbador del AY</a></li><li><a href="#onda-gb">La onda de la Game Boy</a></li><li><a href="#ruido">El ruido</a></li><li><a href="#recetario">Recetario de instrumentos</a></li></ol></li>
+  <li><a href="#tecnicas">Técnicas clásicas</a>
+    <ol><li><a href="#arpegios">Arpegios</a></li><li><a href="#bajos">Bajos que saltan de octava</a></li><li><a href="#bateria">Batería con ruido</a></li><li><a href="#multiplexar">Batería y notas en una voz</a></li><li><a href="#vibrato">Vibrato</a></li><li><a href="#deslizar">Deslizar</a></li><li><a href="#eco">Eco con una voz</a></li><li><a href="#reinicio">Reinicio duro</a></li><li><a href="#groove">Swing y groove</a></li><li><a href="#coro">Dos voces desafinadas</a></li></ol></li>
+  <li><a href="#estructura">Estructura y arreglo</a></li>
+  <li><a href="#tracker">El modo tracker, a fondo</a>
+    <ol><li><a href="#rejilla-trk">La rejilla</a></li><li><a href="#escribir-trk">Escribir y moverse</a></li><li><a href="#seleccion">Selección</a></li><li><a href="#comandos">Comandos de efecto</a></li><li><a href="#orden">El orden y los patrones</a></li><li><a href="#tablas">Las tablas de un instrumento</a></li><li><a href="#cancion-trk">Groove y frecuencia</a></li></ol></li>
+  <li><a href="#recetas">Recetas paso a paso</a></li>
+  <li><a href="#escuchar">Aprender escuchando</a></li>
+  <li><a href="#reproductor">Tus canciones en el reproductor</a></li>
+  <li><a href="#guardar">Guardar, compartir y exportar</a></li>
+  <li><a href="#atajos">Atajos de teclado</a></li>
+  <li><a href="#glosario">Glosario</a></li>
+  <li><a href="#problemas">Si algo falla</a></li>
+  <li><a href="#mas">Para saber más</a></li>
+</ol>
+</nav>
+
+<!-- 1 -->
+<h2 id="minimo">1. Lo mínimo que tienes que saber para empezar<small>Cinco minutos, sin saber música</small></h2>
+<div class="minimo">
+<h3>Dónde está</h3>
+<p>En el reproductor, pulsa la pestaña <b>♫ Componer</b> de arriba (en el móvil se ve solo <b>♫</b>). Lo que estuviera sonando se pausa. Para volver a la música, pulsa <b>C64</b> o <b>CPC</b>: tu canción se queda tal como la dejaste.</p>
+<h3>Tres ideas</h3>
+<ol>
+  <li><b>Cada voz toca una sola nota a la vez.</b> Los chips tienen tres o cuatro voces, y con eso se hace todo: bajo, batería, acordes y melodía. Es la gracia de la chipmusic.</li>
+  <li><b>La música avanza de izquierda a derecha, en filas.</b> Cada columna de la rejilla es un instante. Las líneas marcadas son los tiempos (cada 4 filas) y los compases (cada 16).</li>
+  <li><b>El instrumento lo es casi todo.</b> Un mismo Do suena a bajo, a flauta o a bombo según el instrumento. Hay instrumentos ya preparados para cada máquina.</li>
+</ol>
+<h3>Tu primera canción</h3>
+<ol>
+  <li>Pulsa <span class="b">Plantillas</span> y abre una, por ejemplo «Melodía de menú de Game Boy». Pulsa <span class="b">▶ Canción</span> para oírla. Así suena una canción completa.</li>
+  <li>Pulsa <span class="b">Nueva</span> y elige <b>Game Boy</b>. Tienes una rejilla vacía y cuatro voces arriba: <b>Pulso 1</b>, <b>Pulso 2</b>, <b>Onda</b> y <b>Ruido</b>.</li>
+  <li>Con <b>Ruido</b> elegido (ya está en modo <b>Batería</b>), pulsa casillas para poner golpes: bombo en las columnas 1 y 9, caja en la 5 y la 13. Pulsa <span class="b">▶ Sección</span>: ya tienes ritmo.</li>
+  <li>Elige <b>Onda</b> y pon unas notas graves (un bajo): por ejemplo, Do2 en la columna 1 y Sol1 en la 9. Arrastra hacia la derecha para alargarlas.</li>
+  <li>Elige <b>Pulso 1</b> y pon una melodía encima. Las filas oscuras son notas que «no pegan»; quédate en las claras y sonará bien casi seguro.</li>
+  <li>Cambia el título arriba a la izquierda. Ya está guardada: todo se guarda solo.</li>
+</ol>
+<h3>Si te equivocas</h3>
+<p><span class="b">↶</span> deshace (o Ctrl+Z). Doble clic o clic derecho sobre una nota la borra. No hay forma de romper nada.</p>
+<h3>Cuando quieras más</h3>
+<p>Las lecciones de <span class="b">Primeros pasos</span> enseñan en dos minutos cada una el ritmo, los acordes, el truco del pulso del Commodore 64 y la percusión con ruido. Luego, sigue con <a href="#musica">la música que necesitas</a> y las <a href="#tecnicas">técnicas clásicas</a>.</p>
+</div>
+
+<!-- 2 -->
+<h2 id="chipmusic">2. Qué es la chipmusic</h2>
+<p>Se llama chipmusic (o chiptune) a la música hecha con los chips de sonido de los ordenadores y consolas de los años ochenta y noventa, o que imita su sonido. Aquellos chips no reproducían grabaciones: generaban el sonido en el momento a partir de unas pocas ondas sencillas, y el programa de música del juego les decía, cincuenta o sesenta veces por segundo, qué nota tocar, con qué volumen y con qué forma de onda.</p>
+<p>Esa escasez dio lugar a un estilo propio. Con tres voces no hay sitio para acordes de verdad, así que se tocaban arpegios a toda velocidad; no había batería, así que se hacía con ruido; y cada músico afinaba sus trucos. En el Commodore 64, músicos como Rob Hubbard, Martin Galway o Ben Daglish escribían a la vez la música y el programa que la tocaba, y sus temas siguen escuchándose: la <a href="https://www.hvsc.c64.org/" target="_blank" rel="noopener">High Voltage SID Collection</a> reúne más de 60.000. En el Spectrum y el Amstrad brillaron, entre otros, David Whittaker y Tim Follin.</p>
+<p>Los <b>trackers</b>, programas en los que la música se escribe en una tabla que se lee de arriba abajo, se popularizaron en el Amiga con Soundtracker (1987) y se convirtieron en la herramienta de la escena de los ochenta y noventa. Desde finales de los noventa, programas como nanoloop y <a href="https://www.littlesounddj.com/" target="_blank" rel="noopener">LSDj</a> convirtieron la Game Boy en un instrumento de directo, y la chipmusic pasó a ser también un género con músicos y conciertos propios, que hoy se compone tanto en las máquinas originales como en programas modernos.</p>
+<p>Componer funciona por dentro como uno de esos trackers (el <a href="#tracker">modo tracker</a> lo enseña tal cual), pero empieza con una rejilla de notas más fácil, el <a href="#guiado">modo guiado</a>.</p>
+
+<!-- 3 -->
+<h2 id="chips">3. Cómo suena un chip</h2>
+<h3 id="voces">Voces</h3>
+<p>Una voz (o canal) es un pequeño generador de sonido que toca una nota cada vez. Si quieres un acorde de tres notas, necesitas tres voces… o un truco (ver <a href="#arpegios">arpegios</a>). El Commodore 64 y el chip AY tienen tres voces; la Game Boy, cuatro. Por eso en chipmusic se piensa siempre en <b>qué hace cada voz</b>: una de bajo, una de batería, una de melodía, y se reparten como se pueda.</p>
+<h3 id="ondas">Formas de onda</h3>
+<p>Cada voz genera una forma de onda, y la forma decide el color del sonido:</p>
+<dl>
+  <dt>Cuadrada y pulso</dt><dd>La onda más típica del chiptune: un sonido brillante, «de videojuego». Un pulso es una cuadrada asimétrica: cuanto más estrecho (12,5 %, 25 %), más fino y nasal; al 50 % es la cuadrada pura, más hueca. Si el ancho cambia mientras suena, el sonido se mueve (ver <a href="#pwm">el pulso que cambia</a>).</dd>
+  <dt>Triángulo</dt><dd>Suave y redondo, casi una flauta. Bueno para bajos y melodías tranquilas.</dd>
+  <dt>Sierra</dt><dd>Brillante y áspera, con muchos armónicos. Buena para solistas y bajos con carácter, y la que mejor responde al filtro.</dd>
+  <dt>Ruido</dt><dd>No tiene nota: es un chisporroteo. Agudo y corto es un charles; medio, una caja; largo, un platillo o una explosión. Es la base de la <a href="#bateria">batería</a>.</dd>
+  <dt>Onda dibujada</dt><dd>La Game Boy tiene una voz que toca cualquier forma de 32 pasos que dibujes. Ver <a href="#onda-gb">la onda de la Game Boy</a>.</dd>
+</dl>
+<h3 id="fotogramas">Fotogramas y velocidad</h3>
+<p>El programa de música actualiza el chip una vez por <b>fotograma</b> de la pantalla: 50 veces por segundo en los ordenadores europeos (PAL) y 60 en los americanos (NTSC) y en la Game Boy. Todo lo que pasa dentro de una nota (que cambie de onda, que tiemble, que se apague) ocurre de fotograma en fotograma. Por eso los instrumentos de Componer se describen como <a href="#tablas">tablas por fotograma</a>.</p>
+<p>La <b>velocidad</b> de la canción es cuántos fotogramas dura cada fila: con velocidad 6 a 50 fotogramas por segundo, cada fila dura 6/50 de segundo. Ver <a href="#ritmo">ritmo, filas y tempo</a>.</p>
+<h3 id="envolventes">Envolventes</h3>
+<p>La envolvente es cómo cambia el volumen de una nota con el tiempo: si entra de golpe o poco a poco, si se apaga sola o se mantiene. Una cuerda pulsada sube de golpe y se apaga; un órgano entra y se mantiene mientras pulsas. El SID tiene una envolvente propia por voz (ver <a href="#adsr">ADSR</a>), la Game Boy una más sencilla y el AY la hace por programa (la tabla de <b>Volumen</b>) o con una envolvente compartida que da lugar al <a href="#zumbador">zumbador</a>.</p>
+
+<!-- 4 -->
+<h2 id="maquinas">4. Las máquinas</h2>
+<p>Se eligen al crear la canción (<span class="b">Nueva</span>) o después con el botón de la máquina, arriba (por ejemplo <span class="b">Commodore 64 · 6581</span>). Si cambias de máquina una canción empezada, las notas se conservan y los instrumentos se cambian por los parecidos de la nueva.</p>
+<h3 id="sid">Commodore 64: el chip SID</h3>
+<p>El SID (MOS 6581, y su versión posterior 8580) es el chip más rico de los tres: casi un pequeño sintetizador.</p>
+<ul>
+  <li><b>Tres voces iguales</b>, cada una con triángulo, sierra, pulso (de ancho variable) o ruido.</li>
+  <li><b>Envolvente ADSR propia en cada voz</b>: ataque, caída, sostenido y relajación (ver <a href="#adsr">ADSR</a>).</li>
+  <li><b>Un filtro</b> analógico que deja pasar graves, medios o agudos, con resonancia, por el que se puede mandar cualquier voz (ver <a href="#filtro">el filtro</a>).</li>
+  <li><b>Modulación en anillo y sincronía</b> entre voces vecinas, para sonidos metálicos o de campana (desde las <a href="#tablas">tablas</a>: onda <code>14</code> es triángulo con anillo).</li>
+</ul>
+<p><b>6581 u 8580:</b> el 6581 es el SID original, con un filtro más sucio y oscuro, el del sonido clásico de los ochenta; el 8580, el de los C64 posteriores, tiene un filtro más limpio y un volumen más equilibrado entre ondas. <b>PAL o NTSC</b> (en el <a href="#cancion-trk">modo tracker</a>): 50 o 60 fotogramas por segundo.</p>
+<p class="truco"><strong>Su sonido:</strong> bajos de pulso gordos, solistas que cambian de color gracias al pulso, filtros que se abren y se cierran, y arpegios a toda velocidad. Escucha <i>Commando</i> o <i>Monty on the Run</i> en el reproductor.</p>
+<h3 id="ay">Amstrad CPC, ZX Spectrum 128 y Atari ST: el chip AY</h3>
+<p>El AY-3-8910/8912 de General Instrument, y su gemelo YM2149 de Yamaha en el Atari ST, es más sencillo:</p>
+<ul>
+  <li><b>Tres voces de onda cuadrada</b>, con 16 niveles de volumen cada una.</li>
+  <li><b>Un generador de ruido</b> compartido: cada voz puede mezclar tono, ruido o los dos, pero el «color» del ruido es el mismo para todas.</li>
+  <li><b>Una envolvente de hardware</b> compartida, con formas en sierra y triángulo. Lenta sirve para volúmenes; a toda velocidad suena como una onda: es el <a href="#zumbador">zumbador</a>.</li>
+</ul>
+<p>Las tres variantes suenan casi igual; cambian el reloj del chip (1 MHz en el Amstrad, 1,77 en el Spectrum, 2 en el Atari) y el estéreo: en el Amstrad las voces se reparten a izquierda, centro y derecha; en los otros dos suenan en el centro.</p>
+<p class="truco"><strong>Su sonido:</strong> cuadradas limpias, volúmenes que se apagan nota a nota, batería de ruido y el bajo zumbador, áspero e inconfundible. Escucha <i>Gryzor</i> o <i>Barbarian</i> en la pestaña CPC.</p>
+<h3 id="gameboy">Game Boy</h3>
+<p>La Game Boy tiene cuatro voces distintas, cada una con su papel:</p>
+<ul>
+  <li><b>Pulso 1 y Pulso 2</b>: ondas de pulso con cuatro anchos (12,5 %, 25 %, 50 % y 75 %) y una envolvente de volumen sencilla (sube o baja a un ritmo).</li>
+  <li><b>Onda</b>: toca una forma de 32 pasos que tú dibujas, con cuatro volúmenes (100 %, 50 %, 25 % y silencio). Ideal para bajos.</li>
+  <li><b>Ruido</b>: para la batería; puede ser normal o «metálico», un ruido corto con algo de tono.</li>
+</ul>
+<p>Va a 60 fotogramas por segundo. Componer reparte sus instrumentos por voz: la voz de <b>Onda</b> solo puede tocar instrumentos de onda, y la de <b>Ruido</b>, los de ruido.</p>
+<p class="truco"><strong>Su sonido:</strong> pulsos finos y brillantes, bajos redondos en la voz de onda y una batería de ruido muy marcada. El sonido de los menús y los juegos portátiles de los noventa.</p>
+<h3 id="comparar">Cuál elegir</h3>
+<div class="tabla-scroll"><table>
+<tr><th></th><th>Commodore 64</th><th>AY (CPC, Spectrum, ST)</th><th>Game Boy</th></tr>
+<tr><td><b>Voces</b></td><td>3 iguales</td><td>3 iguales</td><td>4 distintas</td></tr>
+<tr><td><b>Ondas</b></td><td>triángulo, sierra, pulso, ruido</td><td>cuadrada y ruido</td><td>pulso, onda dibujada, ruido</td></tr>
+<tr><td><b>Lo especial</b></td><td>filtro, ADSR, pulso variable</td><td>zumbador</td><td>onda dibujable, voz de ruido propia</td></tr>
+<tr><td><b>Batería</b></td><td>compartiendo voz</td><td>compartiendo voz</td><td>voz de ruido aparte</td></tr>
+<tr><td><b>Para empezar</b></td><td>media</td><td>fácil</td><td>la más fácil</td></tr>
+</table></div>
+<p>Si es tu primera vez, empieza por la <b>Game Boy</b>: la batería tiene voz propia y quedan tres para lo demás.</p>
+
+<!-- 5 -->
+<h2 id="musica">5. La música que necesitas</h2>
+<p>No hace falta saber solfeo. Con esto basta para que lo que escribas suene a música.</p>
+<h3 id="notas">Notas y octavas</h3>
+<p>Hay doce notas que se repiten: Do, Do#, Re, Re#, Mi, Fa, Fa#, Sol, Sol#, La, La#, Si. El «#» (sostenido) es la nota medio paso más aguda; en el piano son las teclas negras. La distancia de una nota a la siguiente es un <b>semitono</b>. Tras Si vuelve Do, una <b>octava</b> más aguda: Do4 es el Do central del piano, Do5 el de arriba y Do3 el de abajo.</p>
+<p>En el <a href="#tracker">modo tracker</a> las notas se escriben con letras, como en los trackers clásicos: C es Do, D es Re, E es Mi, F es Fa, G es Sol, A es La y B es Si. <code>C-4</code> es Do4 y <code>C#4</code> es Do#4.</p>
+<h3 id="ritmo">Ritmo, filas y tempo</h3>
+<p>En Componer el tiempo se mide en <b>filas</b>. Por convención, <b>4 filas son un tiempo</b> (un golpe del pie al seguir la música) y <b>16 filas un compás</b>. Las líneas marcadas de la rejilla lo señalan. Una sección de 32 filas son dos compases.</p>
+<p>La <b>Velocidad</b> dice cuántos fotogramas dura cada fila, y al lado se ve el tempo en BPM (tiempos por minuto):</p>
+<div class="tabla-scroll"><table>
+<tr><th>Velocidad</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>10</th></tr>
+<tr><td><b>50 Hz</b> (C64, AY)</td><td>250</td><td>188</td><td>150</td><td>125</td><td>107</td><td>94</td><td>75</td></tr>
+<tr><td><b>60 Hz</b> (Game Boy)</td><td>300</td><td>225</td><td>180</td><td>150</td><td>129</td><td>113</td><td>90</td></tr>
+</table></div>
+<p>Entre 110 y 150 BPM está casi toda la música de videojuegos movida. Para algo lento, 75-95.</p>
+<h3 id="escalas">Escalas</h3>
+<p>Una escala es un grupo de notas que suenan bien juntas. Si eliges una en <a href="#escala-ayuda">Escala</a>, Componer oscurece las que no son de ella. Las útiles:</p>
+<dl>
+  <dt>Mayor</dt><dd>Alegre, luminosa. Do mayor son las teclas blancas: Do, Re, Mi, Fa, Sol, La, Si.</dd>
+  <dt>Menor</dt><dd>Seria, épica o triste. La menor son también las teclas blancas, pero empezando y acabando en La: es la escala de los temas de acción y misterio.</dd>
+  <dt>Pentatónica (mayor o menor)</dt><dd>Solo cinco notas, y todas combinan con todas: es casi imposible que una melodía suene mal. Ideal para improvisar.</dd>
+  <dt>Blues</dt><dd>La pentatónica menor con una nota de más, para un toque sucio.</dd>
+  <dt>Dórica</dt><dd>Menor, pero menos triste: muy de videojuego de aventuras.</dd>
+</dl>
+<h3 id="acordes">Acordes y progresiones</h3>
+<p>Un acorde son tres notas que suenan a la vez. El <b>mayor</b> se forma con la nota base, la que está 4 semitonos más arriba y la que está 7 (Do–Mi–Sol); el <b>menor</b>, con la base, +3 y +7 (La–Do–Mi). En chipmusic se tocan como <a href="#arpegios">arpegio</a>, con los instrumentos <b>Acorde mayor</b> y <b>Acorde menor</b> o con el efecto <b>Arpegio</b>.</p>
+<p>Una <b>progresión</b> es una serie de acordes que se repite, y es la columna vertebral de una canción. Algunas que funcionan siempre (en Do mayor o La menor, solo teclas blancas):</p>
+<ul>
+  <li><b>Do – Sol – La menor – Fa</b>: la del pop. Alegre y redonda.</li>
+  <li><b>La menor – Fa – Do – Sol</b>: la misma, empezando por el menor; más épica.</li>
+  <li><b>La menor – Sol – Fa – Mi</b>: la cadencia andaluza; dramática, muy de jefe final.</li>
+  <li><b>Do – La menor – Fa – Sol</b>: la de los cincuenta; nostálgica.</li>
+</ul>
+<p>Pon un acorde por compás (16 filas), un bajo que toque la nota base de cada acorde y una melodía que use notas del acorde en los tiempos fuertes. Con eso ya tienes una canción.</p>
+<h3 id="papeles">Bajo, batería, acordes y melodía</h3>
+<p>Casi toda la chipmusic reparte sus voces así:</p>
+<dl>
+  <dt>Bajo</dt><dd>Notas graves (Do1 a Do3) que marcan la base de cada acorde. Suele ir rítmico: corcheas (cada 2 filas) o saltando de octava (ver <a href="#bajos">bajos que saltan</a>).</dd>
+  <dt>Batería</dt><dd>Bombo en los tiempos 1 y 3 (filas 1 y 9 de cada compás), caja en el 2 y el 4 (filas 5 y 13) y charles en medio. Ver <a href="#bateria">batería con ruido</a>.</dd>
+  <dt>Acordes</dt><dd>El relleno armónico: <a href="#arpegios">arpegios</a> o notas largas.</dd>
+  <dt>Melodía</dt><dd>Lo que se tararea. En el registro medio-agudo (Do4 a Do6), con <a href="#vibrato">vibrato</a> en las notas largas.</dd>
+</dl>
+<p>Con tres voces, una tiene que hacer dos papeles: lo clásico es mezclar batería y acordes, o batería y bajo, en la misma voz (ver <a href="#multiplexar">batería y notas en una voz</a>).</p>
+
+<!-- 6 -->
+<h2 id="guiado">6. El modo guiado, a fondo</h2>
+<p>Es el modo en el que se abre Componer: una rejilla de notas por voz, como un piano roll. El otro, el <a href="#tracker">modo tracker</a>, enseña la misma canción como una tabla. Se cambia con <span class="b">Modo tracker</span> / <span class="b">Modo guiado</span>, arriba; lo que hagas en uno aparece en el otro.</p>
+<h3 id="pantalla">La pantalla</h3>
+<dl>
+  <dt>Arriba</dt><dd>Debajo de las pestañas del reproductor: el título (pulsa encima para cambiarlo), la máquina y los botones <b>Nueva</b>, <b>Plantillas</b>, <b>Mis canciones</b>, <b>⋯</b> (escuchar en el reproductor, compartir, exportar y abrir), <b>Modo tracker</b>, <b>Primeros pasos</b> y <b>?</b>, que abre esta guía.</dd>
+  <dt>Barra de reproducción</dt><dd><b>▶ Canción</b> toca la canción entera (o la para); <b>▶ Sección</b> repite en bucle la sección que estás editando; <b>■</b> para. <b>Velocidad</b> marca cuántos fotogramas dura cada fila (al lado, el tempo en BPM). <b>Swing</b> alarga una fila y acorta la siguiente. <b>Filas</b> es el largo de cada sección (16, 32 o 64). <b>↶</b> y <b>↷</b> deshacen y rehacen. <b>Osciloscopio</b> dibuja la forma de onda de cada voz mientras suena. <b>Seguir</b> hace que la pantalla salte a la sección que suena. <b>MIDI</b> conecta un teclado musical. A la derecha, la duración de la canción.</dd>
+  <dt>Explicación de la máquina</dt><dd>Una línea que recuerda qué voces tiene el chip.</dd>
+  <dt>Secciones</dt><dd>Las partes de la canción (A, B, C…), que suenan de izquierda a derecha; una misma sección puede sonar varias veces. Pulsa una para editarla y <b>+</b> para añadir una vacía. La marcada con <b>↻</b> es a la que vuelve la canción al acabar.</dd>
+  <dt>Voces</dt><dd>Una pestaña por voz del chip, con su instrumento. Pulsa el nombre para editarla. <b>Notas</b> o <b>Batería</b> cambia cómo se ve: como teclado de piano o como una fila por golpe. <b>🔈</b> silencia la voz (se vuelve <b>Muda</b>). Debajo, un mapa en miniatura de todas las voces; pulsarlo lleva a esa voz y a ese momento.</dd>
+  <dt>La rejilla</dt><dd>Cada columna es una fila de la canción. En modo <b>Notas</b>, cada renglón es una nota (a la izquierda, el teclado; púlsalo para oír la nota). Las notas de las otras voces se ven como contornos claros, para guiarte. Los números de arriba colocan el cursor; con doble clic, la canción suena desde ahí.</dd>
+  <dt>Debajo de la rejilla</dt><dd>Lo que puedes hacer con la nota elegida y un piano con <b>− octava</b>, <b>+ octava</b>, <b>Escribir al tocar</b> y <b>Duración</b>.</dd>
+  <dt>A la derecha (en el móvil, debajo)</dt><dd><b>Instrumentos</b>, <b>Escala</b>, <b>Sección</b> y <b>Guardado</b>.</dd>
+</dl>
+<h3 id="editar-notas">Poner, mover y borrar notas</h3>
+<ul>
+  <li><b>Poner:</b> pulsa en la rejilla. La nota dura lo que marque <b>Duración</b>; arrastra hacia la derecha para alargarla. Suena al ponerla.</li>
+  <li><b>Alargar o acortar:</b> arrastra el borde derecho de la nota.</li>
+  <li><b>Mover:</b> arrastra la nota arriba o abajo (otra nota) o a los lados (otro momento). Con una nota elegida, las flechas del teclado la mueven; con Mayúsculas, de octava en octava.</li>
+  <li><b>Borrar:</b> doble clic o clic derecho sobre la nota, la tecla Supr o el botón <b>Borrar</b>.</li>
+  <li><b>En el móvil:</b> toca para poner y arrastra para alargar o mover. Para mover la vista, dos dedos o desliza sobre el teclado de la izquierda.</li>
+  <li><b>Batería:</b> pulsa una casilla para poner un golpe y otra vez para quitarlo; arrastra para poner varios seguidos.</li>
+</ul>
+<p>Cada voz toca una nota a la vez: una nota dura hasta que empieza la siguiente o hasta su final. No se pueden poner dos notas a la vez en la misma voz.</p>
+<h3 id="efectos-nota">Efectos de una nota</h3>
+<p>Al elegir una nota, debajo de la rejilla puedes cambiar su <b>Instrumento</b> y su <b>Volumen</b> (en el Amstrad y la Game Boy), y ponerle efectos:</p>
+<dl>
+  <dt>Vibrato</dt><dd><b>Suave</b>, <b>Medio</b> o <b>Fuerte</b>: la nota tiembla. Da vida a las notas largas de la melodía.</dd>
+  <dt>Deslizar</dt><dd><b>Lento</b>, <b>Medio</b> o <b>Rápido</b>: la nota llega resbalando desde la anterior, sin volver a atacar. Para melodías ligadas y bajos que «caen».</dd>
+  <dt>Arpegio</dt><dd><b>Mayor</b>, <b>Menor</b>, <b>Quinta</b>, <b>Octava</b>, <b>Sus4</b>, <b>Disminuido</b> o <b>Séptima</b>: convierte la nota en un acorde tocado a toda velocidad.</dd>
+</dl>
+<p>En la rejilla, la nota lleva una marca: <b>∿</b> vibrato, <b>↗</b> deslizar, <b>♯</b> arpegio. <b>🔊 Oír</b> la toca. Si en el modo tracker pones a un efecto un valor que no es ninguno de estos, aquí se ve como «A medida».</p>
+<h3 id="instrumentos">Instrumentos</h3>
+<p>Cada máquina trae instrumentos preparados, agrupados en <b>Melodía</b> y <b>Batería</b>. Pulsa uno para usarlo en las notas nuevas de la voz (y en la nota elegida, si hay una) y <b>▶</b> para oírlo. Los de batería (bombo, caja, charles…) suenan siempre igual, sea cual sea la nota.</p>
+<p><b>Ajustar el sonido</b> abre los controles del instrumento elegido, y cada cambio se oye al momento:</p>
+<ul>
+  <li><b>Commodore 64:</b> <b>Forma de onda</b>; <b>Ataque</b>, <b>Caída</b>, <b>Sostenido</b> y <b>Relajación</b> (ver <a href="#adsr">ADSR</a>); <b>Ancho del pulso</b> y <b>Movimiento del pulso</b>; <b>Filtro</b> (<b>Deja los graves</b>, <b>Deja los medios</b> o <b>Deja los agudos</b>), con <b>Corte</b>, <b>Resonancia</b> y <b>Movimiento del filtro</b>; <b>Vibrato</b>; y <b>Ataque limpio</b> (el <a href="#reinicio">reinicio duro</a>).</li>
+  <li><b>Amstrad y compañía:</b> <b>Sonido</b> (tono, ruido, tono y ruido, zumbador o zumbador con tono); <b>Volumen inicial</b>, <b>Caída</b>, <b>Sostenido</b> y <b>Relajación</b>; <b>Ruido</b>; <b>Forma del zumbador</b>; <b>Vibrato</b>.</li>
+  <li><b>Game Boy:</b> <b>Ciclo de trabajo</b> (el ancho del pulso), <b>Volumen</b> y <b>Caída</b>; en la voz de onda, la propia onda, que se dibuja con el ratón o el dedo (o se elige entre <b>Triángulo</b>, <b>Sierra</b>, <b>Seno</b> y <b>Cuadrada</b>); en la de ruido, <b>Tipo de ruido</b> y <b>Metálico</b>.</li>
+</ul>
+<p><b>Volver al original</b> deshace los cambios de un instrumento de fábrica. <b>Hacer una copia</b> crea uno nuevo a partir del elegido, para tener las dos versiones. Para ir más allá están las <a href="#tablas">tablas</a> del modo tracker.</p>
+<h3 id="escala-ayuda">Escala</h3>
+<p>Elige tónica (Do, Re…) y tipo (mayor, menor, pentatónica, blues…) y las notas que no son de la escala se verán más oscuras en la rejilla y en el piano. Es una ayuda, no una regla. <b>cromática</b> las muestra todas igual. Las plantillas traen su escala puesta.</p>
+<h3 id="secciones">Secciones</h3>
+<p><b>Repetir</b> vuelve a poner la sección elegida al final (es la misma: si la cambias, cambia en todos sus sitios); <b>Copia nueva</b> crea una sección distinta a partir de ella, para hacer una variación; <b>Vacía</b> añade una en blanco; <b>←</b> y <b>→</b> la mueven; <b>Volver aquí</b> hace que la canción vuelva a ella al acabar; <b>Quitar</b> la saca de la canción y <b>Borrar voz</b> borra las notas de la voz elegida en esa sección.</p>
+<h3 id="teclado">Teclado del ordenador, piano y MIDI</h3>
+<p>Las teclas <code>Z S X D C V G B H N J M</code> tocan una octava (las de la fila de arriba hacen de teclas negras) y <code>Q 2 W 3 E R 5 T 6 Y 7 U</code>, la siguiente, en la octava que marca el piano. En modo <b>Batería</b>, <code>Z X C V B N M</code> tocan cada golpe. Con <b>Escribir al tocar</b>, cada nota que toques se escribe en el cursor, y el cursor avanza lo que marque <b>Duración</b>: es la forma más rápida de escribir una melodía.</p>
+<p><b>Teclado MIDI:</b> si tienes un teclado musical conectado al ordenador, pulsa <b>MIDI</b> y acepta el permiso. Lo que toques suena en la voz elegida y, con <b>Escribir al tocar</b>, se escribe. Funciona en Chrome, Edge y Firefox; Safari y el iPhone no lo permiten.</p>
+<p><b>Plantillas</b> abre canciones cortas por estilo (menú de Game Boy, bajo a lo Hubbard, arpegios del C64 e intro de Amstrad) como canciones nuevas. <b>Primeros pasos</b> tiene cinco lecciones de un par de minutos.</p>
+
+<!-- 7 -->
+<h2 id="sonidos">7. Diseñar sonidos</h2>
+<p>El instrumento es la mitad de la chipmusic. Estas son las piezas con las que se construyen; al final hay un <a href="#recetario">recetario</a>.</p>
+<h3 id="adsr">Ataque, caída, sostenido y relajación (ADSR)</h3>
+<p>Es la envolvente del SID, y la idea sirve para todos los chips:</p>
+<dl>
+  <dt>Ataque</dt><dd>Lo que tarda en llegar al volumen máximo. 0 es de golpe (percusivo); valores altos, entrada suave (para pads).</dd>
+  <dt>Caída</dt><dd>Lo que tarda en bajar del máximo al nivel de sostenido.</dd>
+  <dt>Sostenido</dt><dd>El volumen al que se queda mientras la nota sigue. 0: la nota se apaga sola (pulsada); 15: se mantiene entera (órgano).</dd>
+  <dt>Relajación</dt><dd>Lo que tarda en apagarse cuando la nota acaba.</dd>
+</dl>
+<p>En el SID cada valor va de 0 a 15 (en las <a href="#tablas">tablas</a>, como 4 cifras hexadecimales: <code>09A8</code> es ataque 0, caída 9, sostenido 10, relajación 8). Combinaciones típicas: <b>pulsada</b> 0-9-0-0, <b>bajo</b> 0-9-8-8, <b>solista</b> 0-10-10-9, <b>pad</b> 6-10-12-9.</p>
+<p>En el AY la envolvente se hace con la tabla de volumen (o, en el modo guiado, con <b>Volumen inicial</b>, <b>Caída</b>, <b>Sostenido</b> y <b>Relajación</b>). En la Game Boy, con <b>Volumen</b> y <b>Caída</b>: 0 es que no se apaga; 1, rápida; 7, lenta.</p>
+<h3 id="pwm">El pulso que cambia (PWM)</h3>
+<p>Si el ancho de una onda de pulso cambia mientras suena, el sonido «respira»: se abre y se cierra, como un coro. Es el sonido de los solistas del Commodore 64. En el SID, <b>Movimiento del pulso</b> (o la <b>Velocidad</b> del pulso en las tablas) hace que el ancho suba y baje solo entre un mínimo y un máximo; despacio (8-24) es sutil, deprisa (48-96) es un efecto muy marcado. En la Game Boy hay solo cuatro anchos, así que se imita con una tabla de <b>Ciclo de trabajo</b> que los recorre, como el instrumento <b>Pulso que cambia</b> (<code>0 | 0 0 1 1 2 2 1 1</code>). El comando <code>9xx</code> fija el ancho en una nota concreta.</p>
+<h3 id="filtro">El filtro del SID</h3>
+<p>El filtro quita parte del sonido: <b>paso bajo</b> deja los graves (sonido oscuro), <b>paso banda</b> los medios (nasal) y <b>paso alto</b> los agudos (fino). El <b>corte</b> decide dónde actúa y la <b>resonancia</b> refuerza esa zona, con un silbido característico. Si el corte se mueve mientras suena la nota, el sonido se abre o se cierra: un corte que baja rápido con resonancia alta es el bajo «ácido» (instrumento <b>Bajo ácido</b>); uno que sube despacio, un pad que se abre (<b>Pad con filtro</b>).</p>
+<p class="ojo"><strong>Ojo:</strong> el SID tiene un solo filtro para las tres voces. Si dos voces usan instrumentos con filtro, el filtro se lo queda la última que empezó una nota. Lo normal es filtrar una sola voz, casi siempre el bajo o un pad.</p>
+<h3 id="zumbador">El zumbador del AY</h3>
+<p>El AY tiene una envolvente de hardware pensada para el volumen, con forma de sierra o de triángulo. Si se repite a la velocidad de una nota, deja de oírse como volumen y se oye como onda: un sonido áspero, rasposo, muy grave, que se llama zumbador (<i>buzzer</i>) y es la firma del Amstrad y el Atari ST. Componer lo calcula solo: usa el instrumento <b>Bajo zumbador</b> en notas graves (Do1 a Do3). <b>Zumbador con tono</b> le suma la cuadrada de la voz, para un sonido aún más gordo. La <b>Forma del zumbador</b> cambia el color (la sierra que baja, la 8, es la clásica).</p>
+<p class="ojo"><strong>Ojo:</strong> la envolvente es una sola para todo el chip, así que solo una voz puede hacer de zumbador a la vez.</p>
+<h3 id="onda-gb">La onda de la Game Boy</h3>
+<p>La voz de onda toca una forma de 32 pasos, cada uno con una altura de 0 a 15. Un <b>triángulo</b> da un bajo suave; una <b>sierra</b>, uno brillante; un <b>seno</b>, el sonido más dulce; y formas raras, timbres que no existen en otros chips. En <b>Ajustar el sonido</b> se dibuja con el ratón o el dedo; en las tablas, se escribe como 32 cifras hexadecimales (<code>0123456789ABCDEFFEDCBA9876543210</code> es un triángulo). Tiene cuatro volúmenes: 100 %, 50 %, 25 % y silencio.</p>
+<h3 id="ruido">El ruido</h3>
+<p>El ruido no tiene nota, pero sí color: agudo (charles), medio (caja) o grave (bombo, explosiones). En el SID el color lo da la «nota» del ruido (por eso la batería usa <b>notas fijas</b> en las tablas: el charles es una nota muy aguda). En el AY se elige un periodo de 0 (agudo) a 31 (grave), compartido por las tres voces. En la Game Boy, el registro NR43 (en el modo guiado, <b>Tipo de ruido</b>), y la opción <b>Metálico</b> da un ruido corto, casi con tono.</p>
+<h3 id="recetario">Recetario de instrumentos</h3>
+<p>Valores para las <a href="#tablas">tablas</a> del modo tracker (<span class="b">Editar tablas</span>). En el Commodore 64, la <b>Onda</b> va en hexadecimal; «notas fijas» es la casilla de la tabla de <b>Tono</b>.</p>
+<div class="tabla-scroll"><table>
+<tr><th>Instrumento</th><th>Commodore 64</th><th>AY</th><th>Game Boy</th></tr>
+<tr><td><b>Bajo</b></td><td>Onda <code>80 40</code> · Tono <code>12 0</code> · ADSR <code>0988</code> · Pulso 400, velocidad 48</td><td>Sonido <code>1</code> · Volumen <code>15 14 13 12 12 11</code> · Relajación 3</td><td>Voz de onda con triángulo · Volumen <code>15</code></td></tr>
+<tr><td><b>Solista</b></td><td>Onda <code>40</code> · ADSR <code>0AA9</code> · Pulso 800, velocidad 24 · Vibrato 7 / 3 / 12</td><td>Sonido <code>1</code> · Volumen <code>13 15 14 13 13 13 12</code> · Vibrato 7 / 3 / 10</td><td>Ciclo <code>1</code> · Envolvente <code>D04</code> · Vibrato 7 / 2 / 14</td></tr>
+<tr><td><b>Acorde mayor</b></td><td>Onda <code>40</code> · Tono <code>0 | 0 4 7</code> · ADSR <code>00F6</code></td><td>Sonido <code>1</code> · Tono <code>0 | 0 4 7</code></td><td>Ciclo <code>1</code> · Tono <code>0 | 0 4 7</code> · Envolvente <code>C03</code></td></tr>
+<tr><td><b>Pad</b></td><td>Onda <code>20</code> · ADSR <code>6AC9</code> · Filtro paso bajo, corte 250, velocidad 6, resonancia 10</td><td>Sonido <code>1</code> · Volumen <code>4 7 10 12 13</code> (entra poco a poco)</td><td>Voz de onda con seno · Volumen <code>8 15</code></td></tr>
+<tr><td><b>Bombo</b></td><td>Onda <code>80 40 40 40 10</code> · Tono fijas <code>70 48 40 34 30 27 25 24</code> · ADSR <code>0800</code></td><td>Sonido <code>3 1</code> · Tono fijas <code>60 40 34 30 27 25 24</code> · Volumen <code>15 15 14 13 11 9 6 3 0</code> · Ruido <code>2</code></td><td>Ruido <code>50 60 70</code> · Envolvente <code>F01</code></td></tr>
+<tr><td><b>Caja</b></td><td>Onda <code>40 80</code> · Tono fijas <code>52 84 82 80</code> · ADSR <code>0900</code></td><td>Sonido <code>3 2</code> · Tono fijas <code>50</code> · Volumen <code>15 14 12 10 8 6 4 2 0</code> · Ruido <code>6</code></td><td>Ruido <code>11 32</code> · Envolvente <code>E02</code></td></tr>
+<tr><td><b>Charles</b></td><td>Onda <code>80</code> · Tono fijas <code>95</code> · ADSR <code>0400</code></td><td>Sonido <code>2</code> · Volumen <code>12 8 4 0</code> · Ruido <code>1</code></td><td>Ruido <code>00</code> · Envolvente <code>901</code></td></tr>
+<tr><td><b>Láser</b></td><td>Onda <code>20</code> · Tono <code>24 20 16 12 8 4 0 -4 -8 -12</code> · ADSR <code>0900</code></td><td>Sonido <code>1</code> · Tono <code>24 18 12 6 0 -6 -12</code> · Volumen <code>15 14 12 10 8 6 4 2 0</code></td><td>Ciclo <code>0</code> · Tono <code>24 18 12 6 0 -6</code> · Envolvente <code>F02</code></td></tr>
+<tr><td><b>Moneda</b></td><td>Onda <code>40</code> · Tono <code>0 0 0 0 5</code> · ADSR <code>0900</code></td><td>Sonido <code>1</code> · Tono <code>0 0 0 0 5</code> · Volumen <code>15 15 14 12 10 8 6 4 2 0</code></td><td>Ciclo <code>2</code> · Tono <code>0 0 0 0 5</code> · Envolvente <code>F03</code></td></tr>
+<tr><td><b>Explosión</b></td><td>Onda <code>80</code> · Tono fijas <code>60 58 56 54 52 50 48 46</code> · ADSR <code>0B00</code></td><td>Sonido <code>2</code> · Volumen de 15 a 0 en 30 pasos · Ruido <code>20 24 28 31</code></td><td>Ruido <code>60 70</code> · Envolvente <code>F05</code></td></tr>
+</table></div>
+<p>Vibrato «7 / 3 / 12» es velocidad 7, profundidad 3 y retardo 12 fotogramas. Los instrumentos de batería, con <b>Tipo</b> «Batería» para que salgan como fila en el modo guiado.</p>
+
+<!-- 8 -->
+<h2 id="tecnicas">8. Técnicas clásicas</h2>
+<h3 id="arpegios">Arpegios</h3>
+<p>Un acorde necesita tres voces; un arpegio lo toca con una: las notas del acorde, una por fotograma, tan deprisa que el oído las junta en un solo sonido vibrante. Es el truco más reconocible de la chipmusic. Tres formas de hacerlo en Componer:</p>
+<ul>
+  <li>Los instrumentos <b>Acorde mayor</b> y <b>Acorde menor</b>: pones la nota base del acorde y suena el acorde entero.</li>
+  <li>El efecto <b>Arpegio</b> de una nota (o el comando <code>0xy</code>: <code>047</code> mayor, <code>037</code> menor, <code>070</code> quinta, <code>0C0</code> octava).</li>
+  <li>La tabla de <b>Tono</b> de un instrumento: <code>0 | 0 4 7</code>.</li>
+</ul>
+<p class="truco"><strong>Truco:</strong> con velocidad alta (filas cortas), un arpegio que cambia de acorde cada compás es un acompañamiento completo con una sola voz.</p>
+<h3 id="bajos">Bajos que saltan de octava</h3>
+<p>Alternar la nota del bajo y la misma una octava más arriba (Do2, Do3, Do2, Do3…) da movimiento y llena mucho. Es el bajo típico del Commodore 64, el de la plantilla «Bajo de Commodore a lo Hubbard». Llevado al extremo, el salto se hace en cada fotograma (con un arpegio de octava, <code>0C0</code>): un bajo gordo y zumbante.</p>
+<h3 id="bateria">Batería con ruido</h3>
+<p>El patrón básico de 16 filas: bombo en 1 y 9, caja en 5 y 13, charles en las impares. Variaciones: un bombo extra en la 11 o la 15; charles abierto en la 15; una ráfaga de cajas (filas 13 a 16) para cerrar una sección. En la Game Boy la batería va en su voz de <b>Ruido</b>; en el C64 y el AY ocupa una voz entera… o la comparte (ver abajo). Un buen bombo de chip no es solo ruido: es un golpe de ruido seguido de un tono que cae en picado, como los de fábrica.</p>
+<h3 id="multiplexar">Batería y notas en una voz</h3>
+<p>Con tres voces, no se puede gastar una entera en la batería. La solución clásica: en la misma voz, batería en los tiempos (bombo y caja) y, entre golpe y golpe, notas de bajo o de acordes. El golpe dura tan poco que el oído oye dos instrumentos. Mira la <b>Voz 3</b> de la plantilla «Bajo de Commodore a lo Hubbard»: bombo, caja y acordes en una sola voz. En el modo guiado, pon esa voz en modo <b>Notas</b> para ver las dos cosas.</p>
+<h3 id="vibrato">Vibrato</h3>
+<p>Que la nota tiemble de tono. Un vibrato que empieza un poco después de la nota (con retardo) suena natural y expresivo; uno inmediato y fuerte, a sirena. En Componer: el efecto <b>Vibrato</b>, el comando <code>4xy</code> (x velocidad, y profundidad: <code>474</code> es medio) o el vibrato del instrumento, con su retardo.</p>
+<h3 id="deslizar">Deslizar</h3>
+<p>La nota llega resbalando desde la anterior, sin volver a atacar (portamento). Da melodías ligadas, bajos con caída y efectos de sirena. Efecto <b>Deslizar</b> o comando <code>3xx</code>; para subir o bajar sin destino, <code>1xx</code> y <code>2xx</code> (pocos valores: <code>104</code> ya se nota).</p>
+<h3 id="eco">Eco con una voz</h3>
+<p>Copia la melodía en otra voz, retrasada 3 o 6 filas y con menos volumen (en la Game Boy y el AY, volumen 6 u 8): suena a eco o a sala. En el modo tracker es rápido: selecciona la melodía, <b>Copiar</b>, ve a otra voz unas filas más abajo, <b>Pegar</b> y <b>Volumen</b> 50 %.</p>
+<h3 id="reinicio">Reinicio duro</h3>
+<p>En el SID, si una nota empieza cuando la anterior aún suena, la envolvente no siempre arranca limpia y el ataque se pierde. El truco de los músicos del C64 era cerrar la nota dos fotogramas antes de la siguiente y poner la envolvente a cero: el reinicio duro. Componer lo hace solo en los instrumentos con <b>Ataque limpio</b> (activado de fábrica). Quítalo si quieres notas más ligadas.</p>
+<h3 id="groove">Swing y groove</h3>
+<p>Con todas las filas iguales, el ritmo es recto. <b>Swing</b> alarga una fila y acorta la siguiente, y el ritmo se vuelve saltarín, como de shuffle. En el modo tracker, el <b>Groove</b> lo deja a tu medida: «7 5» es una fila de 7 fotogramas y otra de 5; «8 4» es un swing más marcado; «6 6 6 7» es un tempo que no existe con una sola velocidad.</p>
+<h3 id="coro">Dos voces desafinadas</h3>
+<p>La misma melodía en dos voces, una de ellas un poquito desafinada (con un <code>1xx</code> pequeño, o un vibrato lento distinto en cada una), suena gorda, como un coro. Gasta dos voces, así que se usa en momentos puntuales: un estribillo, un final.</p>
+
+<!-- 9 -->
+<h2 id="estructura">9. Estructura y arreglo</h2>
+<p>Una canción es una sucesión de secciones. Unas formas que funcionan:</p>
+<ul>
+  <li><b>A A B A</b>: la melodía, otra vez, un cambio y vuelta a la melodía. Clásica y redonda.</li>
+  <li><b>Intro, A, B, A, B, final</b>: la forma de canción, con estrofa (A) y estribillo (B).</li>
+  <li><b>Bucle de videojuego</b>: una intro que suena una vez y unas secciones que se repiten sin fin. Marca con <b>Volver aquí</b> (↻) la primera sección del bucle: en el reproductor la canción suena una vez; en Componer, con <b>▶ Canción</b>, vuelve ahí al acabar.</li>
+</ul>
+<p>Ideas para que no aburra:</p>
+<ul>
+  <li><b>Variaciones con Copia nueva.</b> Repite una sección cambiando solo una voz: el mismo bajo con otra melodía, o la misma melodía una octava más arriba.</li>
+  <li><b>Quita y pon voces.</b> Empieza solo con bajo y batería, añade los acordes, y que la melodía entre la última. Un compás sin batería antes del estribillo hace que el estribillo pegue más.</li>
+  <li><b>Pregunta y respuesta.</b> La melodía dice algo en un compás y otra voz contesta en el siguiente.</li>
+  <li><b>Usa el silencio.</b> Una melodía con huecos respira; una que no para, cansa.</li>
+  <li><b>Sube al final.</b> Repetir la última sección un tono más arriba (en el tracker: selecciona y <b>+1</b> o <b>+2</b>) da sensación de clímax.</li>
+</ul>
+<p>Para cambiar una voz sin tocar las otras en una sección repetida, usa el <a href="#orden">orden por voz</a> del modo tracker.</p>
+
+<!-- 10 -->
+<h2 id="tracker">10. El modo tracker, a fondo</h2>
+<p>La misma canción vista como en GoatTracker, FamiTracker o LSDj: una tabla que se lee de arriba abajo, con todo a la vista y escrita con el teclado. Se abre con <span class="b">Modo tracker</span>. Está pensado para el ordenador; en el móvil es más cómodo el modo guiado.</p>
+<h3 id="rejilla-trk">La rejilla</h3>
+<p>Cada fila es un instante (numeradas desde 00) y cada voz tiene cinco columnas:</p>
+<pre>00 C-4 01 F 474 ···
+   │   │  │ │   └ segundo efecto
+   │   │  │ └ primer efecto: comando 4, valor 74 (vibrato)
+   │   │  └ volumen (0-F; no en el Commodore 64)
+   │   └ instrumento 01 (en hexadecimal)
+   └ nota: Do4</pre>
+<p><code>===</code> corta la nota; los puntos son casillas vacías. Una casilla puede tener efecto o volumen sin nota: entonces cambian la nota que ya suena. Un instrumento sin nota se queda para las notas siguientes de esa voz. Encima de cada voz, el nombre, el patrón que toca (<b>P00</b>), <b>M</b> para silenciarla y <b>S</b> para oír solo esa.</p>
+<h3 id="escribir-trk">Escribir y moverse</h3>
+<ul>
+  <li><b>Moverse:</b> flechas; <code>Tab</code> salta de voz; Re Pág y Av Pág, 16 filas; Inicio y Fin. O pulsa en cualquier casilla.</li>
+  <li><b>Notas:</b> en la columna de nota, las teclas del piano (<code>Z S X D C…</code> y <code>Q 2 W 3 E…</code>), en la octava que marcan <b>−</b> y <b>+</b> (o − y + del teclado numérico). <code>1</code> o <code>&lt;</code> cortan la nota. Cada nota se escribe con el instrumento elegido a la derecha.</li>
+  <li><b>Lo demás:</b> en instrumento, volumen y efectos, cifras hexadecimales (0-9 y A-F); en la primera casilla de un efecto, el comando (una de las letras o cifras de la tabla de abajo).</li>
+  <li><b>Paso:</b> cuántas filas baja el cursor tras escribir (0: no se mueve). Con paso 2 escribes corcheas; con 4, negras.</li>
+  <li><b>Escribir:</b> apagado, las teclas solo hacen sonar las notas, sin escribir.</li>
+  <li><b>Borrar:</b> Supr borra el campo bajo el cursor (con Mayúsculas, la casilla entera). Insert mete una fila vacía y Retroceso quita una, desplazando el resto.</li>
+  <li><b>Tocar:</b> barra espaciadora, la canción; Intro, la fila del orden en bucle; Mayúsculas+Intro o doble clic, desde el cursor.</li>
+</ul>
+<p>Abajo, una línea explica qué es la columna en la que estás y qué hace el comando bajo el cursor.</p>
+<h3 id="seleccion">Selección</h3>
+<p>Arrastra con el ratón o usa Mayúsculas y las flechas; Ctrl+A elige la voz entera y, otra vez, todo el patrón. Con la selección (o, si no hay, la casilla del cursor):</p>
+<dl>
+  <dt>Copiar, Cortar y Pegar</dt><dd>Ctrl+C, Ctrl+X y Ctrl+V. Se pega desde el cursor, y puede ir a otra voz o a otro patrón.</dd>
+  <dt>−12, −1, +1 y +12</dt><dd>Transponen las notas (Ctrl+↑ y Ctrl+↓; con Mayúsculas, de octava en octava).</dd>
+  <dt>Interpolar</dt><dd>Rellena el volumen y los efectos en línea recta entre la primera y la última fila: pon volumen F arriba y 2 abajo, selecciona e interpola, y tienes un fundido. Igual con <code>G</code> (filtro) o <code>9</code> (pulso).</dd>
+  <dt>Invertir</dt><dd>Le da la vuelta a la selección: la melodía al revés.</dd>
+  <dt>Volumen</dt><dd>Multiplica el volumen de las notas por el porcentaje elegido.</dd>
+</dl>
+<h3 id="comandos">Comandos de efecto</h3>
+<p>Cada efecto es una letra o cifra seguida de un valor de 00 a FF (x e y son sus dos cifras). Los de nota (0, 1, 2, 4 y 9) duran hasta la nota siguiente; con valor 00 se quitan antes. El botón <span class="b">Comandos</span> los resume.</p>
+<div class="tabla-scroll"><table>
+<tr><th>Comando</th><th>Qué hace</th><th>Ejemplo</th></tr>
+<tr><td><b>0xy</b> arpegio</td><td>Nota, nota +x, nota +y semitonos, uno por fotograma</td><td><code>047</code> acorde mayor · <code>037</code> menor · <code>0C0</code> octava</td></tr>
+<tr><td><b>1xx</b> subir</td><td>El tono sube xx dieciseisavos de semitono por fotograma</td><td><code>108</code> medio semitono por fotograma</td></tr>
+<tr><td><b>2xx</b> bajar</td><td>Igual, hacia abajo</td><td><code>204</code> una caída suave</td></tr>
+<tr><td><b>3xx</b> deslizar</td><td>La nota llega resbalando desde la anterior, sin atacar</td><td><code>307</code> medio · <code>310</code> rápido</td></tr>
+<tr><td><b>4xy</b> vibrato</td><td>x velocidad, y profundidad en décimas de semitono</td><td><code>472</code> suave · <code>477</code> fuerte</td></tr>
+<tr><td><b>9xx</b> pulso</td><td>SID: ancho del pulso (xx × 16). Game Boy: ciclo 0-3</td><td><code>980</code> pulso al 50 % en el SID</td></tr>
+<tr><td><b>Bxx</b> salto</td><td>Al acabar la fila, salta a la fila xx del orden</td><td><code>B02</code> vuelve a la tercera fila del orden</td></tr>
+<tr><td><b>Dxx</b> corte de patrón</td><td>Pasa a la siguiente fila del orden, empezando en la fila xx</td><td><code>D00</code> acaba el patrón aquí</td></tr>
+<tr><td><b>Fxx</b> velocidad</td><td>Cambia la velocidad a xx fotogramas por fila</td><td><code>F04</code> se acelera</td></tr>
+<tr><td><b>Gxx</b> filtro</td><td>Corte del filtro del SID (xx × 8)</td><td><code>G10</code> filtro muy cerrado</td></tr>
+<tr><td><b>Kxx</b> cortar</td><td>Corta la nota cuando han pasado xx fotogramas</td><td><code>K02</code> nota muy corta (staccato)</td></tr>
+<tr><td><b>Sxx</b> retrasar</td><td>La nota empieza xx fotogramas tarde</td><td><code>S03</code> para un golpe «a destiempo»</td></tr>
+</table></div>
+<p>Los efectos del modo guiado son estos mismos: <b>Vibrato</b> es el 4 (<code>472</code>, <code>474</code>, <code>477</code>), <b>Deslizar</b> el 3 (<code>303</code>, <code>307</code>, <code>310</code>) y <b>Arpegio</b> el 0.</p>
+<h3 id="orden">El orden y los patrones</h3>
+<p>Cada voz tiene su colección de <b>patrones</b> (P00, P01…), trozos de música del largo de una sección. El <b>Orden</b>, a la izquierda, es la lista que dice qué patrón toca cada voz en cada momento: cada fila es una sección del modo guiado, con su letra. Así puedes repetir el mismo bajo bajo dos melodías distintas, o la misma batería toda la canción, sin copiar nada.</p>
+<ul>
+  <li>Pulsa un número del orden para editar ese patrón. Debajo, <b>−</b> y <b>+</b> cambian el patrón que toca esa voz en esa fila (pasado el último se crea uno vacío) y <b>Copia aquí</b> pone una copia, para cambiarlo sin tocar las otras filas donde suena. Si un patrón suena en varias filas, se avisa: cambiarlo lo cambia en todas.</li>
+  <li><b>Repetir</b>, <b>Copia nueva</b> y <b>Vacía</b> añaden una fila debajo; <b>↑</b> y <b>↓</b> la mueven; <b>Volver aquí</b> marca adónde vuelve la canción (↻); <b>Quitar</b> la quita (y los patrones que ya no suenan en ningún sitio se borran).</li>
+</ul>
+<h3 id="tablas">Las tablas de un instrumento</h3>
+<p><span class="b">Editar tablas</span> abre el instrumento entero. Cada tabla dice qué pasa fotograma a fotograma, como una lista de números separados por espacios. Lo que va después de <code>|</code> se repite mientras suena la nota; sin <code>|</code>, la tabla se queda en su último valor. Debajo de cada una se ve un dibujo (en amarillo, la parte que se repite).</p>
+<pre>Tono: 0 | 0 4 7        → la nota, y luego un acorde mayor que se repite
+Onda: 80 40 40 10      → un golpe de ruido, dos de pulso y triángulo (SID, hex)
+Volumen: 15 12 9 | 6 8 → cae y luego tiembla entre 6 y 8 (AY)</pre>
+<dl>
+  <dt>Commodore 64</dt><dd><b>Onda</b> (hex: <code>10</code> triángulo, <code>20</code> sierra, <code>40</code> pulso, <code>80</code> ruido; sumando <code>04</code> anillo y <code>02</code> sincronía), <b>Tono</b> (semitonos, o notas fijas), <b>ADSR</b> (4 cifras hex), <b>Reinicio duro</b>, <b>Pulso</b> (<b>Inicio</b>, <b>Velocidad</b>, <b>Mínimo</b> y <b>Máximo</b>, en hex de 000 a FFF salvo la velocidad) y <b>Filtro</b> (<b>Modo</b>, <b>Corte</b>, <b>Velocidad</b>, <b>Resonancia</b>, <b>Mínimo</b> y <b>Máximo</b>).</dd>
+  <dt>AY</dt><dd><b>Sonido</b> (1 tono, 2 ruido, 3 los dos, 4 zumbador, 5 zumbador con tono), <b>Volumen</b> (0-15), <b>Tono</b>, <b>Ruido</b> (0-31), <b>Relajación</b> (fotogramas) y <b>Forma del zumbador</b>.</dd>
+  <dt>Game Boy</dt><dd>En pulso: <b>Ciclo de trabajo</b> (0-3), <b>Tono</b> y <b>Envolvente</b> (3 cifras: volumen 0-F, sube 1 o baja 0, ritmo 0-7). En onda: <b>Volumen</b>, <b>Onda</b> (32 cifras hex) y <b>Tono</b>. En ruido: <b>Ruido (NR43)</b> (hex: la cifra alta es el tono, de 0 agudo a 7 grave, y sumar 08 lo hace metálico) y <b>Envolvente</b>.</dd>
+  <dt>En todos</dt><dd><b>Nombre</b>, <b>Tipo</b> (Melodía o Batería, con su <b>Nota en batería</b>) y el <b>Vibrato del instrumento</b> (<b>Velocidad</b>, <b>Profundidad</b> y <b>Retardo</b>).</dd>
+</dl>
+<p>A la derecha, la lista de instrumentos con su número. <b>Editar tablas</b>, <b>Ajuste sencillo</b> (los controles del modo guiado), <b>Nuevo</b> (copia del elegido) y <b>Borrar</b> (si no suena en ninguna nota). En la Game Boy, los que la voz del cursor no puede tocar se ven apagados.</p>
+<h3 id="cancion-trk">Groove y frecuencia</h3>
+<dl>
+  <dt>Groove</dt><dd>Velocidades que se alternan fila a fila, separadas por espacios (ver <a href="#groove">swing y groove</a>). Mientras haya groove, <b>Velocidad</b> y <b>Swing</b> se ven desactivados; bórralo para volver a usarlos.</dd>
+  <dt>Frecuencia</dt><dd>Solo en el Commodore 64: <b>PAL · 50 Hz</b> o <b>NTSC · 60 Hz</b>. La misma canción toca un 20 % más deprisa en NTSC, como pasaba con los juegos europeos en América.</dd>
+</dl>
+
+<!-- 11 -->
+<h2 id="recetas">11. Recetas paso a paso</h2>
+<h3>Tu primer tema de Game Boy en quince minutos</h3>
+<ol>
+  <li><span class="b">Nueva</span> → <b>Game Boy</b>. En <b>Escala</b>, elige La y menor.</li>
+  <li><b>Ritmo.</b> Voz <b>Ruido</b>: bombo en 1, 9, 17 y 25; caja en 5, 13, 21 y 29; <b>Charles cerrado</b> en todas las impares que queden libres. <span class="b">▶ Sección</span>.</li>
+  <li><b>Bajo.</b> Voz <b>Onda</b>, instrumento <b>Bajo de onda</b>, <b>Duración</b> 2 filas. Compás 1 (filas 1-16): La2 y La3 alternados, uno cada 2 filas. Compás 2 (filas 17-32): igual con Fa2 y Fa3.</li>
+  <li><b>Acordes.</b> Voz <b>Pulso 2</b>, instrumento <b>Acorde menor</b>: un La3 largo en la fila 1 (16 filas). Instrumento <b>Acorde mayor</b>: un Fa3 largo en la 17.</li>
+  <li><b>Melodía.</b> Voz <b>Pulso 1</b>, instrumento <b>Pulso 25 %</b>. Activa <b>Escribir al tocar</b>, <b>Duración</b> 2, pon el cursor en la fila 1 y toca con el teclado. Usa notas claras (de la escala), sobre todo La, Do y Mi en el primer compás y Fa, La y Do en el segundo.</li>
+  <li><b>Vida.</b> Elige la nota más larga de la melodía y ponle <b>Vibrato</b> <b>Medio</b>.</li>
+  <li><b>Segunda parte.</b> En <b>Sección</b>, <b>Copia nueva</b>. En la copia, cambia los acordes y el bajo a Re menor y Mi mayor, y escribe otra melodía. Luego <b>Repetir</b> la A: tienes A B A.</li>
+</ol>
+<h3>Un bajo a lo Hubbard (Commodore 64)</h3>
+<ol>
+  <li><span class="b">Nueva</span> → <b>Commodore 64</b>. <b>Velocidad</b> 6.</li>
+  <li>Voz 2, instrumento <b>Bajo</b>, <b>Duración</b> 1 fila. Escribe Do2, Do3, Do2, Do3… una nota por fila, los 16 primeros; en los 16 siguientes, con La1 y La2.</li>
+  <li>Escúchalo: es el bajo que rebota del C64. Abre <b>Ajustar el sonido</b> y sube <b>Movimiento del pulso</b> a 64: el bajo «respira».</li>
+  <li>Voz 3, modo <b>Notas</b>: <b>Bombo</b> en las filas 1 y 9 (nota Do3), <b>Caja</b> en 5 y 13 (Re3), y entre medias, notas cortas con <b>Acorde mayor</b>. Batería y acordes en una voz.</li>
+  <li>Voz 1: la melodía, con <b>Solista</b> y vibrato en las notas largas.</li>
+</ol>
+<h3>El bajo zumbador del Amstrad</h3>
+<ol>
+  <li><span class="b">Nueva</span> → <b>Amstrad CPC</b>.</li>
+  <li>Voz <b>Canal B</b>, instrumento <b>Bajo zumbador</b>. Notas de Re1 a Re3, con ritmo: Re2 en las filas 1 y 4, Re3 en la 7.</li>
+  <li>Prueba <b>Zumbador con tono</b> y, en <b>Ajustar el sonido</b>, otra <b>Forma del zumbador</b>.</li>
+  <li>Recuerda: solo una voz puede ser zumbador a la vez. Las otras dos, para melodía y batería.</li>
+</ol>
+<h3>Un ritmo con swing</h3>
+<ol>
+  <li>Abre una plantilla y activa <b>Swing</b>: el mismo ritmo se vuelve saltarín.</li>
+  <li>En el modo tracker, escribe <code>8 4</code> en <b>Groove</b> para un swing más fuerte, o <code>7 5 6 6</code> para uno más raro.</li>
+</ol>
+<h3>Un efecto de sonido de videojuego</h3>
+<ol>
+  <li>En cualquier máquina, en el modo tracker, <b>Nuevo</b> instrumento y <b>Editar tablas</b>.</li>
+  <li>Moneda: <b>Tono</b> <code>0 0 0 0 5</code>, una nota que salta una cuarta tras unos fotogramas. Pon la nota (por ejemplo, Si5) y escúchala.</li>
+  <li>Láser: <b>Tono</b> <code>24 20 16 12 8 4 0 -4 -8 -12</code>. Salto: <b>Tono</b> <code>0 2 4 6 8 10 12</code>. Explosión: ruido con notas fijas que bajan (ver el <a href="#recetario">recetario</a>).</li>
+</ol>
+
+<!-- 12 -->
+<h2 id="escuchar">12. Aprender escuchando</h2>
+<p>La mejor escuela de chipmusic está en el propio reproductor: más de 60.000 temas del Commodore 64 y más de 3.300 del Amstrad, sonando en sus chips.</p>
+<ul>
+  <li><b>Voces.</b> En el reproductor, el botón <b>Voces</b> enseña qué nota y qué onda toca cada voz, con un botón para silenciar cada una. Silencia dos y escucha la que queda: así se oye cómo está construido un tema.</li>
+  <li><b>¿Cómo está hecho?</b> Dentro de <b>Voces</b>, este botón explica con palabras lo que hace cada voz mientras suena: si es bajo, melodía o batería, qué onda usa y qué técnicas se oyen (arpegios, vibrato, pulso que cambia, filtro, zumbador, batería y notas en la misma voz…), con enlaces a esta guía para hacerlo tú. Es una lectura de lo que suena en ese momento, no la partitura: si una voz hace dos cosas, puede describir una u otra según el instante.</li>
+  <li><b>Qué escuchar.</b> Del Commodore 64, cualquier cosa de Rob Hubbard (<i>Commando</i>, <i>Monty on the Run</i>), Martin Galway o Ben Daglish. Del Amstrad, <i>Gryzor</i> o <i>Barbarian</i>. Busca por músico en <b>Buscar</b>.</li>
+</ul>
+
+<!-- 13 -->
+<h2 id="reproductor">13. Tus canciones en el reproductor</h2>
+<p>Lo que compones es una colección más del reproductor, junto a la del Commodore 64 y la del Amstrad:</p>
+<dl>
+  <dt>Mis canciones</dt><dd>En el reproductor, <b>Mis listas</b> → <b>Mis canciones · Componer</b>. Ahí están todas, de la más reciente a la más antigua, con <b>▶ Reproducir</b>, <b>🔀 Aleatorio</b> y <b>♫ Abrir Componer</b>. Cada una suena con su chip, con la barra de tiempo, la cola, el panel de <b>Voces</b> (con los nombres de las voces de su máquina) y <b>¿Cómo está hecho?</b>.</dd>
+  <dt>Escuchar en el reproductor</dt><dd>En Componer, <b>⋯</b> → <b>Escuchar en el reproductor</b> (o, en <b>Mis canciones</b> de Componer, <b>En el reproductor</b>): te lleva al reproductor y la canción suena allí.</dd>
+  <dt>✎ Editar</dt><dd>En el reproductor, el lápiz <b>✎</b> de una canción tuya (en la lista) o <b>✎ Editar</b> (en la barra del reproductor) la abre en la pestaña <b>♫ Componer</b>.</dd>
+  <dt>Buscar</dt><dd>En <b>Buscar</b>, tus canciones que coinciden con lo que escribes salen primero, en «Tus canciones de Componer».</dd>
+  <dt>Listas, favoritos, WAV y compartir</dt><dd>Funcionan igual que con cualquier tema: <b>+</b> para añadirla a una lista, <b>☆</b> para favoritos, <b>WAV</b> para exportarla y <b>Compartir</b> para mandar un enlace que lleva la canción entera dentro.</dd>
+</dl>
+<p>En el reproductor, la canción suena una vez de principio a fin (sin repetir el bucle) y pasa a la siguiente.</p>
+
+<!-- 14 -->
+<h2 id="guardar">14. Guardar, compartir y exportar</h2>
+<dl>
+  <dt>Guardado</dt><dd>Todo se guarda solo, en este navegador, a cada cambio. Si has entrado en tu cuenta en los ajustes del reproductor (<b>⚙</b>), tus canciones llegan también a tus otros dispositivos.</dd>
+  <dt>Mis canciones (en Componer)</dt><dd>La lista de tus canciones, con máquina, duración y fecha: <b>Abrir</b>, <b>En el reproductor</b>, <b>Duplicar</b> y <b>Borrar</b>.</dd>
+  <dt>Compartir enlace (en ⋯)</dt><dd>Un enlace con la canción entera dentro. Quien lo abra llega al reproductor, a la pestaña <b>♫ Componer</b>, con la canción guardada en las suyas.</dd>
+  <dt>Exportar a WAV (en ⋯)</dt><dd>La canción como audio sin pérdida, para escucharla o publicarla donde quieras.</dd>
+  <dt>Descargar la canción y Abrir un archivo (en ⋯)</dt><dd>La canción como archivo <code>.componer.json</code>, con notas e instrumentos, para guardarla o abrirla en otro dispositivo.</dd>
+</dl>
+
+<!-- 15 -->
+<h2 id="atajos">15. Atajos de teclado</h2>
+<h3>En los dos modos</h3>
+<div class="tabla-scroll"><table>
+<tr><th>Tecla</th><th>Qué hace</th></tr>
+<tr><td><code>Z S X D C V G B H N J M</code></td><td>Una octava de notas (las de arriba, teclas negras)</td></tr>
+<tr><td><code>Q 2 W 3 E R 5 T 6 Y 7 U</code></td><td>La octava siguiente</td></tr>
+<tr><td>Ctrl+Z · Ctrl+Y (o Ctrl+Mayús+Z)</td><td>Deshacer · rehacer</td></tr>
+<tr><td>Barra espaciadora</td><td>Tocar o parar la canción</td></tr>
+</table></div>
+<h3>Modo guiado</h3>
+<div class="tabla-scroll"><table>
+<tr><th>Tecla</th><th>Qué hace</th></tr>
+<tr><td>Supr · Retroceso</td><td>Borrar la nota elegida</td></tr>
+<tr><td>↑ ↓ (con Mayúsculas, octava)</td><td>Mover la nota elegida de tono</td></tr>
+<tr><td>← →</td><td>Mover la nota elegida, o el cursor si no hay nota</td></tr>
+<tr><td><code>Z X C V B N M</code> en Batería</td><td>Cada golpe de la batería</td></tr>
+</table></div>
+<h3>Modo tracker</h3>
+<div class="tabla-scroll"><table>
+<tr><th>Tecla</th><th>Qué hace</th></tr>
+<tr><td>Flechas · Tab · Re Pág · Av Pág · Inicio · Fin</td><td>Moverse</td></tr>
+<tr><td><code>1</code> · <code>&lt;</code></td><td>Cortar la nota</td></tr>
+<tr><td>0-9, A-F</td><td>Cifras de instrumento, volumen y efectos</td></tr>
+<tr><td>Supr · Mayús+Supr</td><td>Borrar el campo · la casilla entera</td></tr>
+<tr><td>Insert · Retroceso</td><td>Meter · quitar una fila</td></tr>
+<tr><td>Mayúsculas+flechas · Ctrl+A</td><td>Seleccionar</td></tr>
+<tr><td>Ctrl+C · Ctrl+X · Ctrl+V</td><td>Copiar · cortar · pegar</td></tr>
+<tr><td>Ctrl+↑ · Ctrl+↓ (con Mayúsculas, octava)</td><td>Transponer</td></tr>
+<tr><td>Intro · Mayús+Intro</td><td>Tocar la fila del orden en bucle · desde el cursor</td></tr>
+<tr><td>+ · − del teclado numérico</td><td>Octava</td></tr>
+<tr><td>Esc</td><td>Quitar la selección</td></tr>
+</table></div>
+
+<!-- 16 -->
+<h2 id="glosario">16. Glosario</h2>
+<dl>
+  <dt>Arpegio</dt><dd>Las notas de un acorde tocadas una tras otra, tan deprisa que parecen sonar a la vez.</dd>
+  <dt>BPM</dt><dd>Tiempos por minuto: lo rápida que va la música.</dd>
+  <dt>Chipmusic o chiptune</dt><dd>Música hecha con los chips de sonido de ordenadores y consolas antiguos, o que imita su sonido.</dd>
+  <dt>Ciclo de trabajo</dt><dd>El ancho de una onda de pulso, en porcentaje. 50 % es la cuadrada.</dd>
+  <dt>Envolvente</dt><dd>Cómo cambia el volumen de una nota con el tiempo. Ver ADSR.</dd>
+  <dt>ADSR</dt><dd>Ataque, caída (decay), sostenido (sustain) y relajación (release): las cuatro fases de la envolvente del SID.</dd>
+  <dt>Filtro</dt><dd>Lo que quita graves, medios o agudos de un sonido. El SID tiene uno.</dd>
+  <dt>Fotograma</dt><dd>Cada uno de los instantes en que el programa de música actualiza el chip: 50 por segundo (PAL) o 60 (NTSC y Game Boy).</dd>
+  <dt>Groove</dt><dd>Secuencia de velocidades que se repite fila a fila para un ritmo irregular.</dd>
+  <dt>Hexadecimal</dt><dd>Contar con dieciséis cifras: 0-9 y A (10) a F (15). 10 en hexadecimal es 16. Lo usan los trackers porque es lo que entiende el chip.</dd>
+  <dt>Octava</dt><dd>La distancia entre una nota y la misma más aguda (Do4 y Do5): doce semitonos.</dd>
+  <dt>Orden</dt><dd>La lista que dice qué patrón toca cada voz en cada momento.</dd>
+  <dt>Patrón</dt><dd>Un trozo de música de una voz, del largo de una sección.</dd>
+  <dt>PAL y NTSC</dt><dd>Los sistemas de televisión europeo (50 imágenes por segundo) y americano (60), que marcaban el ritmo de los ordenadores.</dd>
+  <dt>Portamento</dt><dd>Deslizar de una nota a otra.</dd>
+  <dt>Pulso y PWM</dt><dd>Onda de pulso: una cuadrada de ancho variable. PWM: que ese ancho cambie mientras suena.</dd>
+  <dt>Reinicio duro</dt><dd>Cerrar la nota del SID un par de fotogramas antes de la siguiente para que ataque limpia.</dd>
+  <dt>Resonancia</dt><dd>Refuerzo del filtro en la frecuencia de corte, con un sonido silbante.</dd>
+  <dt>Semitono</dt><dd>La distancia más pequeña entre dos notas (Do y Do#).</dd>
+  <dt>SID, AY, YM</dt><dd>Los chips de sonido del Commodore 64 (SID) y del Amstrad, Spectrum 128 y Atari ST (AY y su gemelo YM).</dd>
+  <dt>Tabla</dt><dd>En un instrumento, la lista de lo que hace fotograma a fotograma (onda, volumen, tono…).</dd>
+  <dt>Tracker</dt><dd>Programa en el que la música se escribe en una tabla que se lee de arriba abajo.</dd>
+  <dt>Vibrato</dt><dd>Temblor rápido del tono de una nota.</dd>
+  <dt>Voz o canal</dt><dd>Cada uno de los generadores de sonido del chip. Toca una nota a la vez.</dd>
+  <dt>Zumbador</dt><dd>Usar la envolvente del AY a velocidad de nota como forma de onda: un bajo áspero.</dd>
+</dl>
+
+<!-- 17 -->
+<h2 id="problemas">17. Si algo falla</h2>
+<dl>
+  <dt>No suena nada</dt><dd>Toca una nota o pulsa <b>▶ Canción</b>: el navegador no deja sonar nada hasta que tocas la página. Comprueba que ninguna voz está <b>Muda</b> (o con <b>M</b> en el tracker) y el volumen del dispositivo.</dd>
+  <dt>Las notas suenan con retraso o se cortan</dt><dd>Apaga el <b>Osciloscopio</b>, que gasta bastante con el Commodore 64, y cierra otras pestañas o apps. El sonido se ajusta solo dejando más margen si el dispositivo no llega.</dd>
+  <dt>Una nota no suena en la Game Boy</dt><dd>Cada voz solo toca sus instrumentos: en la voz de <b>Onda</b>, los de onda; en <b>Ruido</b>, los de ruido. Y las voces de pulso no bajan de Do2.</dd>
+  <dt>El filtro o el zumbador no hacen lo que espero</dt><dd>Son uno solo para todo el chip: si dos voces los usan a la vez, se lo queda la última nota.</dd>
+  <dt>En el modo tracker las teclas no escriben</dt><dd>Comprueba que <b>Escribir</b> está marcado y pulsa en la rejilla para que reciba el teclado. En la columna de nota se escriben notas; en las demás, cifras hexadecimales.</dd>
+  <dt>Una tabla se pone en rojo</dt><dd>Tiene algo que no es un número válido para esa tabla, o más de un <code>|</code>.</dd>
+  <dt>El teclado MIDI no funciona</dt><dd>Safari y el iPhone no lo permiten. En Chrome, Edge o Firefox, acepta el permiso y conecta el teclado (se detecta solo).</dd>
+  <dt>No encuentro una canción en otro dispositivo</dt><dd>Entra en tu cuenta en los ajustes del reproductor (<b>⚙</b>) en los dos dispositivos. Si no, pásala con <b>Compartir enlace</b> o como archivo.</dd>
+</dl>
+
+<!-- 18 -->
+<h2 id="mas">18. Para saber más</h2>
+<ul>
+  <li><a href="https://www.hvsc.c64.org/" target="_blank" rel="noopener">High Voltage SID Collection</a>: la colección de música del Commodore 64 que suena en el reproductor.</li>
+  <li><a href="https://sourceforge.net/projects/goattracker2/" target="_blank" rel="noopener">GoatTracker 2</a>: tracker clásico para el SID, en el ordenador; exporta música que suena en un C64 de verdad.</li>
+  <li><a href="https://www.julien-nevo.com/arkostracker/" target="_blank" rel="noopener">Arkos Tracker</a>: el tracker de referencia para el chip AY (Amstrad, Spectrum, MSX).</li>
+  <li><a href="https://www.littlesounddj.com/" target="_blank" rel="noopener">LSDj</a>: el tracker que se usa en la propia Game Boy, para componer y tocar en directo.</li>
+  <li><a href="https://superdisk.github.io/hUGETracker" target="_blank" rel="noopener">hUGETracker</a>: tracker para la Game Boy en el ordenador, que exporta a la consola.</li>
+  <li><a href="https://tildearrow.org/furnace/" target="_blank" rel="noopener">Furnace</a>: tracker para más de 50 chips, para cuando quieras ir más allá de estas máquinas.</li>
+</ul>
+<p>Cómo suena cada chip en Componer: el SID lo imita <a href="https://github.com/libsidplayfp/libresidfp" target="_blank" rel="noopener">reSIDfp</a>, el AY <a href="https://github.com/true-grue/ayumi" target="_blank" rel="noopener">ayumi</a> y la Game Boy <a href="https://github.com/libgme/game-music-emu" target="_blank" rel="noopener">game-music-emu</a>.</p>
+
+<p class="pie">Guía de Componer · versión 2.7.0. Se actualiza con cada novedad de Componer.</p>
+</main>
+</body>
+</html>

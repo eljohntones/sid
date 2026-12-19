@@ -1,4 +1,7 @@
 // Reproductor SID: catálogo de la HVSC, búsqueda, listas, radio y reproducción.
+import { lista as listaCanciones, todas as todasCanciones, guardarTodas as guardarCanciones, enlaceCancion } from "./tracker/compartir.js";
+import { duracion as duracionCancion, migrar } from "./tracker/secuenciador.js";
+import { explicar } from "./rayos.js";
 const HVSC = "https://www.hvsc.c64.org/download/C64Music";
 const CATALOGO = HVSC + "/DOCUMENTS/Songlengths.md5";
 const STIL = HVSC + "/DOCUMENTS/STIL.txt";   // quién compuso el original de cada versión
@@ -47,22 +50,25 @@ function nombrePersona(n) {
 function carpetaMusico(p) { const s = p.split("/"); return s[1] === "MUSICIANS" && s.length > 4 ? "/" + s.slice(1, 4).join("/") + "/" : ""; }
 function autorDe(p) {
   if (p.startsWith("local:")) return "Archivo de tu dispositivo";
+  if (esMia(p)) { const c = cancionDe(p); return "Tu canción · " + (c ? (c.autor ? c.autor + " · " : "") + MAQ_MIA[c.maquina] : "Componer"); }
   if (esCpc(p) || esGrab(p)) { const e = cpcPor.get(p); return e ? e.musica || e.editora || "Amstrad CPC" : "Amstrad CPC"; }
   const s = p.split("/");
   if (s[1] === "MUSICIANS") return nombrePersona(s[3] || "");
   return ({ GAMES: "Juegos", DEMOS: "Demos" }[s[1]] || s[1]) + (s.length > 3 ? " · " + s.slice(2, -1).join(" / ").replace(/_/g, " ") : "");
 }
 function tituloDe(p) {
+  if (esMia(p)) { const c = cancionDe(p); return c ? c.titulo || "Sin título" : "Canción borrada"; }
   if (esCpc(p) || esGrab(p)) { const e = cpcPor.get(p); return e ? e.titulo : p.slice(4).split("/").pop().replace(/\.(bin|reg\.gz)$/i, ""); }
   return p.split("/").pop().replace(/^local:/, "").replace(/\.sid$/i, "").replace(/_/g, " "); }
 function duracion(p, song, md5) {
+  if (esMia(p)) { const c = cancionDe(p); return c ? duracionCancion(c) + 1.5 : null; }
   if (esCpc(p)) { const e = cpcPor.get(p), x = e && e.temas[(song || 1) - 1]; return x ? x[1] / 10 : null; }
   let i = porRuta.get(p); if (i == null && md5) i = porMd5.get(md5); if (i == null) return null;
   const t = lens[i].split(" ")[song - 1]; if (!t) return null;
   const m = /^(\d+):(\d+)(?:\.(\d+))?/.exec(t); if (!m) return null;
   return +m[1] * 60 + +m[2] + (m[3] ? +("0." + m[3]) : 0);
 }
-function subtemas(p) { if (esCpc(p) || esGrab(p)) { const e = cpcPor.get(p); return e ? e.temas.length : 0; } const i = porRuta.get(p); return i == null ? 0 : lens[i].split(" ").length; }
+function subtemas(p) { if (esMia(p)) return 1; if (esCpc(p) || esGrab(p)) { const e = cpcPor.get(p); return e ? e.temas.length : 0; } const i = porRuta.get(p); return i == null ? 0 : lens[i].split(" ").length; }
 function esCorto(p, s) { if (!ajustes.corto) return false; const d = duracion(p, s || 1); return d != null && d < ajustes.corto; }
 
 function procesar(txt) {
@@ -219,7 +225,7 @@ function tipoDe(p) {
 }
 let pendientes = new Set(), activos = 0, repintarT = null;
 function pedirCabeceras(items) {
-  for (const it of items) if (!it.p.startsWith("local:") && !(cabeceras.get(it.p) || {}).publicado && !cabeceras.has(it.p)) pendientes.add(it.p);
+  for (const it of items) if (!it.p.startsWith("local:") && !esMia(it.p) && !(cabeceras.get(it.p) || {}).publicado && !cabeceras.has(it.p)) pendientes.add(it.p);
   while (activos < 6 && pendientes.size) {
     const p = pendientes.values().next().value; pendientes.delete(p); activos++;
     bytesDe(p).then((b) => { cabeceras.set(p, leerCabecera(b) || {}); }, () => { cabeceras.set(p, {}); })
@@ -335,6 +341,7 @@ function pintarFicha() {
   $("ficha").hidden = !(hay && ancho);
   $("r-portada").hidden = true;
   if (!hay) return;
+  if (esMia(actual.p)) { document.body.classList.remove("con-ficha"); $("ficha").hidden = true; return; }
   if (esCpc(actual.p)) return pintarFichaCpc(ancho);
   const p = actual.p, cab = cabeceras.get(p) || leerCabecera(actual.bytes) || {}, t = actual.info && actual.info.textos || [];
   const demo = p.startsWith("/DEMOS/");
@@ -436,6 +443,18 @@ let maquina = leer("maquina", "c64") === "cpc" ? "cpc" : "c64", carpetaCpc = "cp
 let cpcCat = null, cpcP = null, portadasCpc = null, portadasCpcP = null;
 const cpcPor = new Map();
 const esCpc = (p) => String(p).startsWith("cpc:"), esGrab = (p) => String(p).startsWith("khi:");
+// Tus canciones de Componer (pestaña ♫): rutas «mis:<id>», guardadas en el navegador por Componer.
+const esMia = (p) => String(p).startsWith("mis:");
+const MAQ_MIA = { sid: "Commodore 64", ay: "Amstrad CPC / ZX Spectrum", gb: "Game Boy" };
+let miasCache = null;
+function mias() { if (!miasCache) miasCache = todasCanciones(); return miasCache; }
+function cancionDe(p) { const c = mias()[String(p).slice(4)]; return c && !c.borrada ? migrar(c) : null; }
+function miasLista() { return listaCanciones().map((c) => ({ p: "mis:" + c.id })); }
+addEventListener("storage", (e) => {
+  if (e.key !== "componer:canciones") return;
+  miasCache = null;
+  if ((vista === "listas" && (listaAbierta === "mias" || !listaAbierta)) || vista === "buscar") repintarFilas();
+});
 const LIBRETRO_CPC = "https://raw.githubusercontent.com/libretro-thumbnails/Amstrad_-_CPC/master/";
 // La misma clave que tools/indice-cpc.py: sin acentos, signos ni artículos.
 const claveCpc = (s) => norm(String(s || "").replace(/&/g, " and ").replace(/'/g, "")).replace(/[^a-z0-9]+/g, " ").trim()
@@ -529,7 +548,7 @@ function estadoMaquina() {
   $("azar").title = cpc ? "Un tema al azar del Amstrad" : "Un tema al azar de toda la colección";
   document.querySelector('#modos button[data-m="original"]').textContent = cpc ? "Solo emulados" : "Versiones";
   $("q").placeholder = cpc ? "Busca en el Amstrad…" : "Busca…";
-  $("guia").href = enComponer() ? "ayuda.html#componer" : cpc ? "ayuda.html#amstrad" : "ayuda.html";
+  $("guia").href = enComponer() ? "guia-componer.html" : cpc ? "ayuda.html#amstrad" : "ayuda.html";
   $("radio-musico").placeholder = cpc ? "Por ejemplo: Whittaker, Brooke" : "Por ejemplo: Hubbard, Galway";
   // En el móvil se ve solo el número; el resto, en pantallas anchas (y en el «?»).
   const recuento = (n, de) => n.toLocaleString("es-ES") + ` temas<span class="largo"> ${de}</span>`;
@@ -655,6 +674,7 @@ function fila(it, i, opc) {
     ${opc.asa ? `<span class="asa" aria-label="Arrastrar para ordenar">≡</span>` : ""}
     <button class="play" data-i="${i}" aria-label="Reproducir">${sonando && reproduciendo ? "❚❚" : "▶"}</button>
     <div class="txt" data-i="${i}"><b>${esc(tituloDe(p))}${song && n0 > 1 ? " · tema " + song : ""}</b><small>${esc(autorDe(p))}${pubDe(p) ? " · " + esc(pubDe(p)) : ""}${n > 1 ? " · " + n + " temas" : ""}${d ? " · " + mmss(d) : ""}${!v && tipoDe(p) === "remix" ? ' · <span class="etq">remix</span>' : ""}${opc.cuando && it.t ? " · " + cuando(it.t) : ""}</small>${v ? `<small class="ver">${esc(textoVersion(v))}</small>` : ""}</div>
+    ${esMia(p) ? `<button class="editar" data-editar="${i}" aria-label="Editar en Componer" title="Editar en Componer">✎</button>` : ""}
     <button class="mas" data-lista="${i}" aria-label="Añadir a una lista" title="Añadir a una lista">+</button>
     <button class="estrella${fav ? " si" : ""}" data-fav="${i}" aria-label="Favorito">${fav ? "★" : "☆"}</button>
     ${opc.quitar ? `<button class="quitar" data-quitar="${i}" aria-label="Quitar de la lista" title="Quitar de la lista">✕</button>` : ""}</li>`;
@@ -664,6 +684,17 @@ function cuando(t) {
   return d.toDateString() === hoy.toDateString() ? "hoy " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
 }
 function pintarLista(items, vacio, secciones, opc) {
+  // En «Buscar», tus canciones de Componer que coinciden salen primero, en las dos máquinas.
+  const q = vista === "buscar" ? norm($("q").value.trim()) : "";
+  if (q.length >= 2 && !compartido) {
+    const pal = q.split(/\s+/);
+    const m = miasLista().filter((it) => { const k = norm(tituloDe(it.p) + " " + autorDe(it.p)); return pal.every((w) => k.includes(w)); });
+    if (m.length) {
+      const resto = (secciones || []).map((s) => ({ ...s, at: s.at + m.length }));
+      if (items.length && !resto.some((s) => s.at === m.length)) resto.push({ at: m.length, texto: maquina === "cpc" ? "Amstrad CPC" : "Commodore 64" });
+      items = [...m, ...items]; secciones = [{ at: 0, texto: "Tus canciones de Componer (" + m.length + ")" }, ...resto];
+    }
+  }
   ultimaLista = items;
   const titulo = (i) => (secciones || []).filter((s) => s.at === i).map((s) => `<li class="seccion">${s.texto}</li>`).join("");
   $("lista").innerHTML = items.length ? items.map((it, i) => titulo(i) + fila(it, i, opc)).join("") : `<li class="vacio">${vacio}</li>`;
@@ -840,6 +871,7 @@ function pintarCarpeta() {
 function listaPorId(id) {
   if (id === "favs") return { id, nombre: "Favoritos", items: favs, fija: true };
   if (id === "hist") return { id, nombre: "Historial", items: historial, fija: true, historial: true };
+  if (id === "mias") return { id, nombre: "Mis canciones", items: miasLista(), fija: true, mias: true };
   return listas.find((l) => l.id === id) || null;
 }
 function pintarListas() {
@@ -850,10 +882,19 @@ function pintarListas() {
     $("cabecera").innerHTML = `<div class="cab"><div class="acciones" style="margin:0">
       <button class="mini" data-accion="nueva-lista">+ Nueva lista</button>
       <button class="mini" data-accion="importar-m3u">Importar .m3u</button></div></div>`;
-    $("lista").innerHTML = filaL("favs", "★", "Favoritos", favs.length) + filaL("hist", "🕘", "Historial", historial.length)
+    $("lista").innerHTML = filaL("favs", "★", "Favoritos", favs.length) + filaL("hist", "🕘", "Historial", historial.length) + filaL("mias", "♫", "Mis canciones · Componer", miasLista().length)
       + listas.map((x) => filaL(x.id, "♫", x.nombre, x.items.length)).join("")
       + (listas.length ? "" : `<li class="vacio">Crea listas con «+ Nueva lista» o con el botón + de cualquier tema.</li>`);
     return;
+  }
+  if (l.mias) {
+    $("cabecera").innerHTML = `<div class="cab"><h2>Mis canciones</h2><p>${l.items.length} ${l.items.length === 1 ? "canción" : "canciones"} · las que haces en la pestaña ♫ Componer</p>
+      <div class="acciones">
+        <button class="mini" data-accion="volver-listas">← Mis listas</button>
+        ${l.items.length ? `<button class="mini" data-accion="tocar-lista">▶ Reproducir</button><button class="mini" data-accion="mezclar-lista">🔀 Aleatorio</button>` : ""}
+        <button class="mini" data-accion="abrir-componer">♫ Abrir Componer</button>
+      </div></div>`;
+    return pintarLista(l.items, "Aún no tienes canciones. Hazlas en la pestaña <b>♫ Componer</b>: se guardan solas y aparecen aquí.", null, {});
   }
   $("cabecera").innerHTML = `<div class="cab"><h2>${esc(l.nombre)}</h2><p>${l.items.length} ${l.items.length === 1 ? "tema" : "temas"}${l.historial ? " · lo último que has escuchado" : " · arrastra ≡ para ordenar"}</p>
     <div class="acciones">
@@ -958,13 +999,16 @@ function descargar(blob, nombre) {
 // ---------- Audio ----------
 const workerSid = new Worker("worker.js", { type: "module" });
 let workerCpc = null, worker = workerSid;
+let workerMia = null;
 function motorDe(p) {
+  if (esMia(p)) { if (!workerMia) { workerMia = new Worker("worker-cancion.js", { type: "module" }); workerMia.onmessage = alMensaje; } return workerMia; }
   if (!esCpc(p)) return workerSid;
   if (!workerCpc) { workerCpc = new Worker("worker-cpc.js", { type: "module" }); workerCpc.onmessage = alMensaje; }
   return workerCpc;
 }
 // Lo que necesita cada motor para cargar un tema (también para exportar a WAV).
 function mensajeCarga(p, bytes, songIdx, desde, rate) {
+  if (esMia(p)) return { cancion: cancionDe(p), desde: desde || 0, rate, silencios };
   if (esCpc(p)) {
     const e = cpcPor.get(p), c = cabeceras.get(p) || {};
     return { bytes: bytes.slice(0).buffer, tipo: e.id.startsWith("ym/") ? "reg" : "bin", tema: e.temas[songIdx][0], song: songIdx, songs: e.temas.length,
@@ -975,7 +1019,7 @@ function mensajeCarga(p, bytes, songIdx, desde, rate) {
 let ctx = null, salida = null, analizador = null, audioEl = null, volPausa = null, tPausa = null;
 let gen = 0, actual = null, cola = [], posCola = -1, reproduciendo = false;
 let fuentes = [], tramos = [], siguienteAt = 0, generado = 0, pedidos = 0, fin = false, durActual = DURACION_DEF, lento = 0;
-let silencios = [false, false, false];
+let silencios = [false, false, false, false];   // la cuarta voz solo existe en la Game Boy (Componer)
 const bloque = () => Math.round(RATE * BLOQUE_S);
 const filtroActual = () => (ajustes.motor === "residfp" && Math.abs(ajustes.curva - 0.5) > 0.001 ? { filter6581Curve: +ajustes.curva } : null);
 
@@ -1036,7 +1080,7 @@ function pedir() {
     pedidos++; worker.postMessage({ t: "render", gen, frames: bloque() });
   }
 }
-function programar(pcm, ms, regs) {
+function programar(pcm, ms, regs, regsF) {
   pedidos = Math.max(0, pedidos - 1);
   const frames = pcm.length / 2;
   if (!frames) { fin = true; comprobarFin(); return; }
@@ -1049,7 +1093,7 @@ function programar(pcm, ms, regs) {
   const src = ctx.createBufferSource(); src.buffer = buf; src.connect(salida);
   const at = Math.max(siguienteAt, ctx.currentTime + 0.06);
   src.start(at);
-  tramos.push({ at, off: generado / RATE, dur: n / RATE, regs });
+  tramos.push({ at, off: generado / RATE, dur: n / RATE, regs, regsF });
   if (tramos.length > 80) tramos.splice(0, tramos.length - 80);
   siguienteAt = at + n / RATE; generado += n;
   fuentes.push(src);
@@ -1068,7 +1112,7 @@ function alMensaje({ data: m }) {
     siguienteAt = ctx.currentTime + 0.05;
     anotarHistorial();
     pintarReproductor(); medios(); pedir();
-  } else if (m.t === "pcm") programar(m.pcm, m.ms, m.regs);
+  } else if (m.t === "pcm") programar(m.pcm, m.ms, m.regs, m.regsF);
   else if (m.t === "seeked") { siguienteAt = ctx.currentTime + 0.05; pedir(); }
   else if (m.t === "error") { avisar("No se ha podido reproducir: " + m.msg); reproduciendo = false; pintarReproductor(); }
 }
@@ -1076,6 +1120,7 @@ workerSid.onmessage = alMensaje;
 
 async function bytesDe(p) {
   if (p.startsWith("local:")) return locales.get(p.slice(6));
+  if (esMia(p)) { miasCache = null; if (!cancionDe(p)) throw new Error("esa canción ya no está en Componer"); return new Uint8Array(0); }
   let url, gz = false;
   if (esCpc(p)) {
     await cargarCpc();
@@ -1104,6 +1149,7 @@ async function tocar(p, song, desde, opc) {
   pararFuentes(); gen++; fin = false; generado = 0; lento = 0;
   const g = gen;
   actual = { p, song: song || 0, local: p.startsWith("local:"), desde: desde || 0, fijo: !!(opc && opc.fijo) };
+  tRayos = 0; if (!$("rayos").hidden) $("rayos").innerHTML = "<p>Escuchando…</p>";
   if (!fichaDe || fichaDe.p !== p) { fichaDe = null; fichaPedida = null; }
   reproduciendo = true; durActual = DURACION_DEF;
   pintarReproductor(); repintarFilas();
@@ -1116,6 +1162,11 @@ async function tocar(p, song, desde, opc) {
   if (g !== gen) return;
   actual.bytes = bytes;
   worker = motorDe(p);
+  if (esMia(p)) {
+    pintarFicha(); actual.song = 1;
+    worker.postMessage(Object.assign({ t: "load", gen }, mensajeCarga(p, bytes, 0, desde, RATE)));
+    return;
+  }
   if (esCpc(p)) {
     pintarFicha();
     const idx = song ? Math.min(song, subtemas(p)) - 1 : 0;
@@ -1270,11 +1321,21 @@ function onda(ctrl) {
 function pintarVoces() {
   if ($("voces").hidden) return;
   const tr = tramoActual(), r = tr && tr.regs;
+  const mia = esMia(actual.p);
   document.querySelectorAll(".voz").forEach((el) => {
     const v = +el.dataset.v;
+    // Las canciones de Componer llaman a sus voces por su nombre (y la Game Boy tiene cuatro).
+    el.hidden = v === 3 && !(mia && r && r.voces && r.voces.length > 3);
+    el.querySelector("button").textContent = mia && r && r.voces && r.voces[v] ? r.voces[v].voz : "Voz " + (v + 1);
     el.classList.toggle("mudo", silencios[v]);
     el.querySelector("button").classList.toggle("on", !silencios[v]);
     if (!r) return;
+    if (mia) {
+      const x = r.voces && r.voces[v]; if (!x) return;
+      el.querySelector(".luz").classList.toggle("on", x.suena && reproduciendo);
+      el.querySelector(".nota").textContent = x.suena ? (x.bateria ? "" : notaDe(440 * Math.pow(2, (x.nota - 57) / 12)) + " · ") + (x.inst || "") : "—";
+      return;
+    }
     if (esCpc(actual.p)) {
       // AY: periodo de tono (reloj de 1 MHz / 16), volumen y mezclador (tono, ruido, envolvente).
       const per = r[v * 2] | ((r[v * 2 + 1] & 15) << 8), vol = r[8 + v] & 31, tono = !((r[7] >> v) & 1), ruido = !((r[7] >> (v + 3)) & 1);
@@ -1321,12 +1382,33 @@ function pintarReproductor() {
   const fav = favs.some((f) => f.p === actual.p && (f.s || 0) === (n > 1 ? actual.song : 0));
   $("r-fav").textContent = fav ? "★" : "☆"; $("r-fav").classList.toggle("si", fav);
   const mod = actual.info && actual.info.modelos && actual.info.modelos[0];
-  $("r-chip").textContent = esCpc(actual.p) ? (actual.info ? "AY-3-8912 · ayumi" : "Cargando…") : actual.info ? (ajustes.modelo === "auto" ? (mod && mod !== "UNKNOWN" && mod !== "ANY" ? mod.replace("MOS", "") : "6581") : ajustes.modelo.replace("MOS", "")) + " · " + (ajustes.motor === "residfp" ? "reSIDfp" : "SIDLite") : "Cargando…";
-  $("lento").hidden = esCpc(actual.p) || !(lento > 8 && ajustes.motor === "residfp");
+  const mia = esMia(actual.p) && cancionDe(actual.p);
+  $("r-editar").hidden = !esMia(actual.p);
+  $("r-chip").textContent = mia ? (mia.maquina === "sid" ? "SID " + (mia.variante & 1 ? "8580" : "6581") + " · reSIDfp" : mia.maquina === "ay" ? "AY · ayumi" : "Game Boy · game-music-emu") + " · Componer"
+    : esCpc(actual.p) ? (actual.info ? "AY-3-8912 · ayumi" : "Cargando…") : actual.info ? (ajustes.modelo === "auto" ? (mod && mod !== "UNKNOWN" && mod !== "ANY" ? mod.replace("MOS", "") : "6581") : ajustes.modelo.replace("MOS", "")) + " · " + (ajustes.motor === "residfp" ? "reSIDfp" : "SIDLite") : "Cargando…";
+  $("lento").hidden = esCpc(actual.p) || esMia(actual.p) || !(lento > 8 && ajustes.motor === "residfp");
   $("radio-on").hidden = !radio;
   $("r-sueno").classList.toggle("on", !!(sueno.hasta || sueno.alAcabar));
   $("r-lista").disabled = $("r-compartir").disabled = $("r-wav").disabled = actual.local;
   pintarFicha();
+}
+// «¿Cómo está hecho?»: se actualiza unas tres veces por segundo con los últimos 1,6 s de registros.
+let tRayos = 0;
+function framesRecientes(seg) {
+  if (!ctx) return [];
+  const t = ctx.currentTime, out = [];
+  for (const tr of tramos) {
+    const F = tr.regsF; if (!F || !F.length) continue;
+    for (let k = 0; k < F.length; k++) { const at = tr.at + (k + 1) / F.length * tr.dur; if (at <= t && at >= t - seg) out.push(F[k]); }
+  }
+  return out;
+}
+function pintarRayos() {
+  if ($("rayos").hidden || $("voces").hidden || !actual) return;
+  const ahora = performance.now(); if (ahora - tRayos < 350) return; tRayos = ahora;
+  if (!reproduciendo) return;
+  const tipo = esMia(actual.p) ? "mia" : esCpc(actual.p) ? "cpc" : "sid";
+  $("rayos").innerHTML = explicar(framesRecientes(1.6), tipo, ["Voz 1", "Voz 2", "Voz 3"]);
 }
 function tic() {
   if (actual) {
@@ -1334,7 +1416,7 @@ function tic() {
     $("r-pos").textContent = mmss(p); $("r-dur").textContent = mmss(durActual);
     if (!arrastrando) $("r-barra").value = Math.round(p / durActual * 1000);
     $("r-sueno").textContent = sueno.hasta ? "⏾ " + mmss((sueno.hasta - Date.now()) / 1000) : sueno.alAcabar ? "⏾ al acabar" : "⏾";
-    pintarVoces();
+    pintarVoces(); pintarRayos();
   }
   requestAnimationFrame(tic);
 }
@@ -1342,7 +1424,7 @@ function medios() {
   if (!("mediaSession" in navigator) || !actual) return;
   const t = actual.info && actual.info.textos || [];
   navigator.mediaSession.metadata = new MediaMetadata({
-    title: t[0] || tituloDe(actual.p), artist: t[1] || autorDe(actual.p), album: esCpc(actual.p) ? "Amstrad CPC" : t[2] || "Commodore 64",
+    title: t[0] || tituloDe(actual.p), artist: t[1] || autorDe(actual.p), album: esMia(actual.p) ? "Componer" : esCpc(actual.p) ? "Amstrad CPC" : t[2] || "Commodore 64",
     artwork: [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }]
   });
   navigator.mediaSession.playbackState = reproduciendo ? "playing" : "paused";
@@ -1371,8 +1453,10 @@ async function compartir() {
   if (!actual || actual.local) return;
   const s = actual.info && actual.info.songs > 1 ? actual.song : 0;
   const t = actual.info && actual.info.textos || [];
-  const url = enlaceDe(actual.p, s), titulo = (t[0] || tituloDe(actual.p)) + " — " + (t[1] || autorDe(actual.p));
-  if (navigator.share) { try { await navigator.share({ title: titulo, text: titulo + (esCpc(actual.p) ? " (música de Amstrad CPC)" : " (música de Commodore 64)"), url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  // Una canción tuya viaja entera dentro del enlace (quien lo abra la tendrá en su Componer).
+  const mia = esMia(actual.p) && cancionDe(actual.p);
+  const url = mia ? await enlaceCancion(mia, location.origin + location.pathname) : enlaceDe(actual.p, s), titulo = (t[0] || tituloDe(actual.p)) + " — " + (t[1] || autorDe(actual.p));
+  if (navigator.share) { try { await navigator.share({ title: titulo, text: titulo + (mia ? " (hecha con Componer)" : esCpc(actual.p) ? " (música de Amstrad CPC)" : " (música de Commodore 64)"), url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(url); avisar("Enlace copiado: " + url); } catch (e) { prompt("Copia este enlace:", url); }
 }
 function abrirCompartido() {
@@ -1397,7 +1481,7 @@ async function exportarWav() {
   exportando = true;
   const p = actual.p, song = actual.song, seg = Math.ceil(durActual), t = actual.info && actual.info.textos || [];
   const nombre = ((t[1] || autorDe(p)) + " - " + (t[0] || tituloDe(p)) + (actual.info && actual.info.songs > 1 ? " (tema " + song + ")" : "")).replace(/[\\/:*?"<>|]+/g, " ") + ".wav";
-  const w = new Worker(esCpc(p) ? "worker-cpc.js" : "worker.js", { type: "module" });
+  const w = new Worker(esMia(p) ? "worker-cancion.js" : esCpc(p) ? "worker-cpc.js" : "worker.js", { type: "module" });
   avisar("Preparando el WAV… 0 %");
   try {
     const bytes = await bytesDe(p);
@@ -1448,7 +1532,7 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persisted(
 const FIREBASE = null;   // configuración fija para quien no tenga Marasmo (se puede rellenar)
 const sync = (() => {
   const VER = "10.12.2", BASE = "https://www.gstatic.com/firebasejs/" + VER + "/";
-  let fb = null, uid = null, email = "", estado = "off", msg = "", quitar = null, t = null, remoto = {};
+  let fb = null, uid = null, email = "", estado = "off", msg = "", quitar = null, quitarMias = null, t = null, remoto = {};
   const config = () => { try { return JSON.parse(localStorage.getItem("sid:fbconfig") || "null") || FIREBASE || JSON.parse(localStorage.getItem("marasmo:fbconfig") || "null"); } catch (e) { return null; } };
   const origen = () => localStorage.getItem("sid:fbconfig") ? "pegada" : FIREBASE ? "fija" : localStorage.getItem("marasmo:fbconfig") ? "marasmo" : "";
   function poner(e, m) { estado = e; msg = m || ""; pintarSync(); }
@@ -1467,8 +1551,20 @@ const sync = (() => {
     try { await cargar(); } catch (e) { return poner("error", "No se ha podido cargar Firebase: " + (e.message || e)); }
     fb.Au.onAuthStateChanged(fb.auth, (u) => {
       if (quitar) { quitar(); quitar = null; }
+      if (quitarMias) { quitarMias(); quitarMias = null; }
       uid = u ? u.uid : null; email = u ? (u.email || "") : "";
       if (!u) return poner("fuera");
+      // Tus canciones de Componer: se traen las que sean más nuevas en otro dispositivo
+      // (las sube Componer al guardarlas).
+      quitarMias = fb.F.onSnapshot(fb.F.doc(fb.db, "users", uid, "sid", "canciones"), (snap) => {
+        const rem = snap.exists() ? snap.data() : {}, loc = todasCanciones(); let cambia = false;
+        for (const [id, r] of Object.entries(rem)) {
+          const l = loc[id];
+          if (r.borrada) { if (l && (l.cambiada || 0) <= r.ts) { delete loc[id]; cambia = true; } continue; }
+          if (!l || (l.cambiada || 0) < r.ts) { try { loc[id] = JSON.parse(r.d); cambia = true; } catch (e) {} }
+        }
+        if (cambia) { try { guardarCanciones(loc); } catch (e) {} miasCache = null; if (vista === "listas" || vista === "buscar") repintarFilas(); }
+      }, () => {});
       poner("conectando");
       quitar = fb.F.onSnapshot(ref(), (snap) => {
         remoto = snap.exists() ? snap.data() : {};
@@ -1565,6 +1661,7 @@ $("lista").onclick = (e) => {
   if (d) { irA(d.dataset.c); pintar(); $("lista").scrollTop = 0; return; }
   const gb = e.target.closest("[data-grab]"); if (gb) return abrirGrabacion(cpcPor.get(ultimaLista[+gb.dataset.grab].p));
   const f = e.target.closest("[data-fav]"); if (f) { const it = ultimaLista[+f.dataset.fav]; alternarFav(it.p, it.s); return; }
+  const ed = e.target.closest("[data-editar]"); if (ed) return editarCancion(ultimaLista[+ed.dataset.editar].p);
   const ls = e.target.closest("[data-lista]"); if (ls) { abrirDialogoLista(ultimaLista[+ls.dataset.lista]); return; }
   const q = e.target.closest("[data-quitar]");
   if (q) { const l = listaPorId(listaAbierta); if (l) { l.items.splice(+q.dataset.quitar, 1); guardarLista(l.id); pintar(); } return; }
@@ -1581,6 +1678,7 @@ $("cabecera").onclick = async (e) => {
   const b = e.target.closest("[data-accion]"); if (!b) return;
   const a = b.dataset.accion, l = listaAbierta && listaPorId(listaAbierta);
   if (a === "tocar-todo" || a === "tocar-lista") { if (ultimaLista.length) reproducirDe(ultimaLista, 0); }
+  if (a === "abrir-componer") return entrarComponer();
   else if (a === "mezclar-lista") { const m = ultimaLista.slice().sort(() => Math.random() - 0.5); if (m.length) reproducirDe(m, 0); }
   else if (a === "guardar-todo") guardarTodos(ultimaLista, b);
   else if (a === "volver-listas") { listaAbierta = null; pintar(); }
@@ -1605,15 +1703,17 @@ document.addEventListener("click", (e) => {
 // que se carga la primera vez que se abre la pestaña y luego se conserva.
 function enComponer() { return document.body.classList.contains("componer"); }
 function altoCabecera() { document.body.style.setProperty("--alto-cab", Math.ceil(document.querySelector("header").getBoundingClientRect().bottom) + "px"); }
-function entrarComponer(hash) {
+function entrarComponer(hash, abrirId) {
   if (reproduciendo) alternar();   // lo que sonaba en el reproductor se pausa
   let marco = $("componer-marco");
+  const src = "componer.html?dentro=1" + (abrirId ? "&abrir=" + encodeURIComponent(abrirId) : "") + (hash || "");
   if (!marco) {
     marco = document.createElement("iframe");
     marco.id = "componer-marco"; marco.title = "Componer"; marco.allow = "midi; clipboard-write";
-    marco.src = "componer.html?dentro=1" + (hash || "");
+    marco.src = src;
     document.body.append(marco);
-  } else if (hash) marco.src = "componer.html?dentro=1" + hash;
+  } else if (hash) marco.src = src;
+  else if (abrirId) marco.contentWindow.postMessage({ t: "abrir", id: abrirId }, location.origin);
   document.body.classList.add("componer");
   altoCabecera(); guardar("pestana", "componer"); estadoMaquina();
   marco.focus();
@@ -1639,6 +1739,26 @@ function abrirCancionCompartida() {
   entrarComponer(h); return true;
 }
 addEventListener("hashchange", abrirCancionCompartida);
+// «✎ Editar» en una canción tuya: la abre en la pestaña Componer.
+function editarCancion(p) { entrarComponer(null, String(p).slice(4)); }
+// «Escuchar en el reproductor» desde Componer: Mis listas → Mis canciones, y suena.
+function escucharMia(id) {
+  salirComponer(); miasCache = null;
+  vista = "listas"; guardar("vista", vista); listaAbierta = "mias";
+  estadoMaquina(); pintar(); $("lista").scrollTop = 0;
+  const items = miasLista(), i = items.findIndex((x) => x.p === "mis:" + id);
+  if (items.length) reproducirDe(items, Math.max(0, i));
+}
+addEventListener("message", (e) => {
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.t === "escuchar" && e.data.id) escucharMia(e.data.id);
+});
+function abrirMiaDelEnlace() {
+  const m = /[#&]mia=([^&]+)/.exec(location.hash); if (!m) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  escucharMia(decodeURIComponent(m[1])); return true;
+}
+addEventListener("hashchange", abrirMiaDelEnlace);
 $("fuentes").onclick = () => { pintarFuentes(); $("dlg-fuentes").showModal(); };
 $("r-play").onclick = alternar;
 const abrirFicha = () => { if (!ajustes.ficha || matchMedia("(min-width: 1000px)").matches) return; const c = $("dlg-cuerpo"); c.dataset.grab = ""; c.innerHTML = c.dataset.pendiente || ""; c.dataset.html = c.innerHTML; $("dlg-ficha").showModal(); };
@@ -1650,6 +1770,11 @@ $("r-sub").onchange = (e) => cambiarSubtema(+e.target.value);
 $("r-fav").onclick = () => { if (actual) alternarFav(actual.p, actual.info && actual.info.songs > 1 ? actual.song : 0); };
 $("r-barra").oninput = () => { arrastrando = true; $("r-pos").textContent = mmss($("r-barra").value / 1000 * durActual); };
 $("r-barra").onchange = () => { arrastrando = false; saltar($("r-barra").value / 1000 * durActual); };
+$("rayos-b").onclick = () => {
+  const r = $("rayos"); r.hidden = !r.hidden; $("rayos-b").classList.toggle("on", !r.hidden);
+  if (!r.hidden) { tRayos = 0; r.innerHTML = reproduciendo ? "<p>Escuchando…</p>" : "<p>Dale a ▶: la explicación aparece mientras suena el tema.</p>"; }
+};
+$("r-editar").onclick = () => { if (actual && esMia(actual.p)) editarCancion(actual.p); };
 $("r-voces").onclick = () => { $("voces").hidden = !$("voces").hidden; $("r-voces").classList.toggle("on", !$("voces").hidden); pintarFicha(); };
 document.querySelectorAll(".voz button").forEach((b) => b.onclick = () => {
   const v = +b.parentNode.dataset.v; silencios[v] = !silencios[v];
@@ -1721,5 +1846,5 @@ document.addEventListener("keydown", (e) => {
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 if (maquina === "cpc") { cargarCpc(); portadaCpc({ titulo: "" }); }
 estadoMaquina(); pintar(); tic(); sync.arrancar();
-if (!abrirCancionCompartida() && leer("pestana", "") === "componer" && !/[#&]t=/.test(location.hash)) entrarComponer();
+if (!abrirCancionCompartida() && !abrirMiaDelEnlace() && leer("pestana", "") === "componer" && !/[#&]t=/.test(location.hash)) entrarComponer();
 cargarCatalogo().then(cargarStil).then(cargarIndice);
