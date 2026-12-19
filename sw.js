@@ -1,11 +1,11 @@
 // Guarda la app para que abra sin conexión. Los temas y el catálogo los guarda la propia app.
-const VERSION = "sid-v2.4.0";
+const VERSION = "sid-v2.6.0";
 const CORE = ["./", "index.html", "ayuda.html", "app.js", "worker.js", "worker-cpc.js", "manifest.webmanifest", "portadas.json",
   "cpc/catalogo.json", "cpc/portadas.json", "vendor/cpc/cpc.js", "vendor/cpc/cpc.wasm", "icons/icon-192.png", "icons/icon-512.png",
   "vendor/libsidplayfp/index.js", "vendor/libsidplayfp/player.js", "vendor/libsidplayfp/songlengths.js",
   "vendor/libsidplayfp/upstream-versions.js", "vendor/libsidplayfp/libsidplayfp.js", "vendor/libsidplayfp/libsidplayfp.wasm",
   "vendor/libsidplayfp/sidlite/libsidplayfp.js", "vendor/libsidplayfp/sidlite/libsidplayfp.wasm",
-  "componer.html", "componer.js", "worker-tracker.js", "tracker/secuenciador.js", "tracker/instrumentos.js", "tracker/salida.js",
+  "componer.html", "componer.js", "componer-tracker.js", "worker-tracker.js", "tracker/secuenciador.js", "tracker/instrumentos.js", "tracker/salida.js",
   "vendor/tracker/motor.js", "vendor/tracker/motor.wasm"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {

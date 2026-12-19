@@ -1,8 +1,9 @@
 // «Componer»: modo guiado del tracker. La canción se guarda en el formato del secuenciador
 // (tracker/secuenciador.js); esta página solo la dibuja y la edita como una rejilla de notas.
-import { MAQUINAS, ACORDES, NOMBRES, nombreNota, duracion } from "./tracker/secuenciador.js";
+import { MAQUINAS, ACORDES, VIB_NIVEL, DES_NIVEL, NOMBRES, nombreNota, duracion, migrar, tieneNota, esEvento, fxDe, hzDe } from "./tracker/secuenciador.js";
 import { FABRICA, EXPLICA, VOCES, VARIANTES, sirveParaVoz, copia, bloqueVacio, nuevaCancion, PLANTILLAS, ESCALAS, SIERRA_GB, SENO_GB, CUADRADA_GB } from "./tracker/instrumentos.js";
 import { TRIANGULO } from "./tracker/secuenciador.js";
+import { iniciarTracker } from "./componer-tracker.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...hijos) => {
@@ -84,7 +85,11 @@ function alSonar(d) {
   pedirDibujo();
 }
 let dibujoPedido = false;
-function pedirDibujo() { if (dibujoPedido) return; dibujoPedido = true; requestAnimationFrame(() => { dibujoPedido = false; pintarRegla(); pintarMapa(); pintarRejillaCabezal(); pintarOsc(); }); }
+function pedirDibujo() {
+  if (dibujoPedido) return; dibujoPedido = true;
+  requestAnimationFrame(() => { dibujoPedido = false; if (modoTracker()) { trk.pintarCabezal(); return; } pintarRegla(); pintarMapa(); pintarRejillaCabezal(); pintarOsc(); });
+}
+const modoTracker = () => document.body.classList.contains("tracker");
 
 async function tocar(modo, desde) {
   await audio();
@@ -107,8 +112,22 @@ oirUn.t = {};
 
 // ---------- Ayudas de la canción ----------
 const M = () => MAQUINAS[C.maquina];
-const bloque = () => C.bloques[C.orden[ordenSel]] || C.bloques[0];
-const pistaDe = (v) => bloque().voces[v];
+const filaOrden = () => C.orden[ordenSel] || C.orden[0];
+const pistaDe = (v) => C.patrones[v][filaOrden()[v]];
+const vocesDe = () => filaOrden().map((p, v) => C.patrones[v][p]);
+// Cada combinación distinta de patrones del orden recibe una letra: A, B, C…
+function letras() {
+  const vistas = new Map();
+  return C.orden.map((t) => { const k = t.join(","); if (!vistas.has(k)) vistas.set(k, letraN(vistas.size)); return vistas.get(k); });
+}
+const letraN = (k) => String.fromCharCode(65 + (k % 26)) + (k >= 26 ? Math.floor(k / 26) + 1 : "");
+const vacia = () => Array(C.filas).fill(null);
+// Efectos con nombre del modo guiado, guardados como comandos de tracker.
+function ponerFx(c, cmd, valor) {
+  let fx = (c.fx || []).filter((f) => f && f[0] !== cmd);
+  if (valor != null) { if (fx.length >= 2) fx = fx.slice(0, 1); fx.push([cmd, valor]); }
+  if (fx.length) c.fx = fx; else delete c.fx;
+}
 const instDe = (i) => C.instrumentos[i];
 const color = (i) => COLORES[i % COLORES.length];
 function instVoz(v = vozSel) {
@@ -125,8 +144,8 @@ function notasDe(pista) {
   const out = [], F = C.filas;
   for (let f = 0; f < F; f++) {
     const c = pista[f];
-    if (!c || c.n < 0) continue;
-    let g = f + 1; while (g < F && !pista[g]) g++;
+    if (!tieneNota(c)) continue;
+    let g = f + 1; while (g < F && !esEvento(pista[g])) g++;
     out.push({ f, n: c.n, len: g - f, c });
   }
   return out;
@@ -136,20 +155,16 @@ function enEscala(n) {
   const esc = ESCALAS[e.tipo] || ESCALAS["cromática"];
   return esc.includes(((n - e.tonica) % 12 + 12) % 12);
 }
+// Quita los cortes que no cortan nada (los que quedan sueltos al borrar o mover notas).
 function normalizar(p) {
   let sonando = false;
   for (let f = 0; f < p.length; f++) {
     const c = p[f];
-    if (!c) continue;
+    if (!esEvento(c)) continue;
     if (c.n >= 0) sonando = true;
-    else if (!sonando) p[f] = null;
+    else if (!sonando) { const { n, ...resto } = c; p[f] = Object.keys(resto).length ? resto : null; }
     else sonando = false;
   }
-}
-function nombreBloqueNuevo() {
-  const usados = new Set(C.bloques.map((b) => b.nombre));
-  for (let k = 0; k < 26 * 9; k++) { const n = String.fromCharCode(65 + (k % 26)) + (k >= 26 ? Math.floor(k / 26) + 1 : ""); if (!usados.has(n)) return n; }
-  return "X";
 }
 
 // ---------- Historia (deshacer) ----------
@@ -165,21 +180,24 @@ function arreglarSeleccion() {
 }
 
 // ---------- Edición de notas ----------
-function maxLargo(p, f) { let g = f + 1; while (g < C.filas && !(p[g] && p[g].n >= 0)) g++; return g - f; }
+function maxLargo(p, f) { let g = f + 1; while (g < C.filas && !tieneNota(p[g])) g++; return g - f; }
+const soloFx = (c) => (c && c.fx ? { fx: c.fx } : null);
 function ponerNota(f, n, len, base) {
   const p = pistaDe(vozSel), F = C.filas;
   len = Math.max(1, Math.min(len, F - f));
   const celda = { n, i: base?.i ?? instVoz() };
   if (base?.v != null && base.v !== 15) celda.v = base.v;
-  if (base?.e && Object.keys(base.e).length) celda.e = { ...base.e };
+  const fx = base ? base.fx : p[f]?.fx;
+  if (fx && fx.length) celda.fx = fx.map((x) => [...x]);
   p[f] = celda;
-  for (let k = f + 1; k < f + len; k++) p[k] = null;
-  if (f + len < F && !p[f + len]) p[f + len] = { n: -1 };
+  // Dentro de la nota no puede empezar otra; los efectos sueltos se conservan.
+  for (let k = f + 1; k < f + len; k++) p[k] = soloFx(p[k]);
+  if (f + len < F && !esEvento(p[f + len])) p[f + len] = { ...(p[f + len] || {}), n: -1 };
   normalizar(p);
 }
 function quitarNota(f) {
   const p = pistaDe(vozSel);
-  let antes = f - 1; while (antes >= 0 && !p[antes]) antes--;
+  let antes = f - 1; while (antes >= 0 && !esEvento(p[antes])) antes--;
   const sonabaAntes = antes >= 0 && p[antes].n >= 0;
   p[f] = sonabaAntes ? { n: -1 } : null;
   normalizar(p);
@@ -263,7 +281,7 @@ function pintarRejilla() {
   g.fillStyle = "rgba(182,242,255,.07)"; g.fillRect(cursor * CW, 0, CW, H);
   const yDe = (n) => (NMAX - n) * RH;
   // Notas de las otras voces, como sombra
-  if (!drum) bloque().voces.forEach((p, v) => {
+  if (!drum) vocesDe().forEach((p, v) => {
     if (v === vozSel) return;
     for (const x of notasDe(p)) {
       const ins = instDe(x.c.i); if (ins && ins.tipo === "bateria") continue;
@@ -277,7 +295,7 @@ function pintarRejilla() {
   if (drum) {
     const filasKit = filas.map((r) => r.i);
     p.forEach((c, f) => {
-      if (!c || c.n < 0) return;
+      if (!tieneNota(c)) return;
       let k = filasKit.indexOf(c.i);
       const y = k >= 0 ? k * h : -1;
       if (y < 0) return;
@@ -295,7 +313,7 @@ function pintarRejilla() {
       if (sel === x.f) { g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke(); }
       g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(X + W - 5, y + 3, 2, RH - 6);
       let marca = "";
-      if (x.c.e?.des) marca += "↗"; if (x.c.e?.vib) marca += "∿"; if (x.c.e?.arp) marca += "♯";
+      if (fxDe(x.c, "3")) marca += "↗"; if (fxDe(x.c, "4")) marca += "∿"; if (fxDe(x.c, "0")) marca += "♯";
       const ins = instDe(x.c.i);
       const txt = (marca ? marca + " " : "") + (W > 70 && ins ? ins.nombre : W > 34 ? nombreNota(x.n) : "");
       if (txt) { g.fillStyle = "#14122e"; g.fillText(txt, X + 4, y + RH / 2 + 0.5, W - 10); }
@@ -331,7 +349,7 @@ function pintarMapa() {
   const cv = $("#mapa-c"), w = cv.parentElement.clientWidth || 600, h = 54;
   const g = lienzo(cv, w, h), nv = M().voces, lh = h / nv, cw = w / C.filas;
   g.fillStyle = "#221f52"; g.fillRect(0, 0, w, h);
-  bloque().voces.forEach((p, v) => {
+  vocesDe().forEach((p, v) => {
     const y0 = v * lh;
     if (v === vozSel) { g.fillStyle = "rgba(143,134,255,.18)"; g.fillRect(0, y0, w, lh); }
     const ns = notasDe(p);
@@ -374,9 +392,13 @@ function pintarCabecera() {
   $("#maquina").textContent = C.maquina === "sid" ? "Commodore 64 · " + varNom.split(" ")[0] : varNom;
   $("#explica").innerHTML = `<b>${esc(C.maquina === "ay" ? varNom : NOMBRE_MAQ[C.maquina])}:</b> ${esc(EXPLICA[C.maquina])}`;
   const vel = $("#velocidad"); vel.innerHTML = "";
-  for (let s = 2; s <= 16; s++) vel.append(el("option", { value: s }, `${s} · ${Math.round(M().hz * 60 / (s * 4))} BPM`));
+  for (let s = 1; s <= 31; s++) vel.append(el("option", { value: s }, `${s} · ${Math.round(hzDe(C) * 60 / (s * 4))} BPM`));
   vel.value = C.velocidad;
   $("#swing").checked = !!C.swing;
+  // Con un groove (modo tracker), la velocidad y el swing no cuentan.
+  const groove = C.groove && C.groove.length;
+  vel.disabled = $("#swing").disabled = !!groove;
+  vel.title = groove ? `Manda el groove (${C.groove.join(" ")}): se cambia en el modo tracker` : "Fotogramas por fila: cuantos menos, más rápido";
   $("#filas").value = C.filas;
   document.title = (C.titulo || "Sin título") + " · Componer";
 }
@@ -391,9 +413,10 @@ function pintarTransporte() {
 function pintarSecciones() {
   const cont = $("#secciones"); cont.innerHTML = "";
   cont.append(el("span", { class: "tit" }, "Secciones"));
+  const nombres = letras();
   C.orden.forEach((b, k) => {
     const cls = ["sec"]; if (k === ordenSel) cls.push("on"); if (pos.tocando && pos.o === k) cls.push("sonando"); if ((C.bucle || 0) === k && C.orden.length > 1) cls.push("bucle");
-    cont.append(el("button", { class: cls.join(" "), title: `Sección ${C.bloques[b]?.nombre} (${k + 1}.ª en la canción)` + ((C.bucle || 0) === k ? ". Al acabar la canción vuelve aquí" : ""), onclick: () => { ordenSel = k; sel = null; pintarTodo(); } }, C.bloques[b]?.nombre || "?"));
+    cont.append(el("button", { class: cls.join(" "), title: `Sección ${nombres[k]} (${k + 1}.ª en la canción)` + ((C.bucle || 0) === k ? ". Al acabar la canción vuelve aquí" : ""), onclick: () => { ordenSel = k; sel = null; pintarTodo(); } }, nombres[k]));
   });
   cont.append(el("button", { class: "sec", title: "Añadir una sección vacía", onclick: () => seccion("nueva") }, "+"));
 }
@@ -433,7 +456,7 @@ function pintarInstrumentos() {
 function elegirInst(i) {
   apuntar();
   C.porVoz = C.porVoz || []; C.porVoz[vozSel] = i;
-  if (sel != null) { const c = pistaDe(vozSel)[sel]; if (c && c.n >= 0) { c.i = i; const ins = instDe(i); if (ins.tipo === "bateria" && modoVoz() === "bateria") c.n = ins.nota; } }
+  if (sel != null) { const c = pistaDe(vozSel)[sel]; if (tieneNota(c)) { c.i = i; const ins = instDe(i); if (ins.tipo === "bateria" && modoVoz() === "bateria") c.n = ins.nota; } }
   const x = instDe(i);
   oirUn(vozSel, x.tipo === "bateria" ? x.nota : (sel != null ? pistaDe(vozSel)[sel]?.n : null) ?? 48, i, 15, 400);
   cambio();
@@ -449,21 +472,27 @@ function pintarNotaPanel() {
     return;
   }
   const ins = instDe(x.c.i);
-  const cambiar = (fn) => { apuntar(); const c = pistaDe(vozSel)[x.f]; fn(c); if (c.e && !Object.keys(c.e).length) delete c.e; cambio(); };
+  const cambiar = (fn) => { apuntar(); const c = pistaDe(vozSel)[x.f]; fn(c); cambio(); };
   const selInst = el("select", { onchange: (e) => cambiar((c) => { c.i = +e.target.value; }) },
     C.instrumentos.map((y, i) => sirveParaVoz(C.maquina, y, vozSel) ? el("option", { value: i, selected: i === x.c.i }, y.nombre) : null));
-  const efecto = (nombre, clave, opciones) => el("label", { class: "grupo" }, nombre,
-    el("select", { onchange: (e) => cambiar((c) => { c.e = c.e || {}; const v = e.target.value; if (!v || v === "0") delete c.e[clave]; else c.e[clave] = isNaN(+v) ? v : +v; }) },
-      opciones.map(([t, v]) => el("option", { value: v, selected: String(x.c.e?.[clave] ?? "0") === String(v) || (!x.c.e?.[clave] && (v === "0" || v === "")) }, t))));
+  // Cada efecto con nombre es un comando de tracker con un valor; otro valor se ve como «A medida».
+  const efecto = (nombre, cmd, opciones) => {
+    const f = fxDe(x.c, cmd), actual = f ? f[1] : null;
+    const conocida = opciones.some(([, v]) => v === actual);
+    return el("label", { class: "grupo" }, nombre,
+      el("select", { onchange: (e) => cambiar((c) => { const v = e.target.value; if (v === "a") return; ponerFx(c, cmd, v === "" ? null : +v); }) },
+        opciones.map(([t, v]) => el("option", { value: v ?? "", selected: v === actual }, t)),
+        !conocida ? el("option", { value: "a", selected: true }, `A medida (${cmd}${actual.toString(16).toUpperCase().padStart(2, "0")})`) : null));
+  };
   cont.append(
     el("span", { class: "grupo" }, el("b", {}, ins?.tipo === "bateria" && ins.tono?.abs ? ins.nombre : nombreNota(x.n)), el("span", { class: "suave" }, ` fila ${x.f + 1} · ${x.len} ${x.len === 1 ? "fila" : "filas"}`)),
     el("label", { class: "grupo" }, "Instrumento", selInst));
   if (C.maquina !== "sid") cont.append(el("label", { class: "grupo", title: "Fuerza de la nota" }, "Volumen",
     el("input", { type: "range", min: 1, max: 15, value: x.c.v ?? 15, style: "width:90px", onchange: (e) => cambiar((c) => { const v = +e.target.value; if (v === 15) delete c.v; else c.v = v; }) })));
   if (!(ins?.tono?.abs)) cont.append(
-    efecto("Vibrato", "vib", [["No", "0"], ["Suave", "1"], ["Medio", "2"], ["Fuerte", "3"]]),
-    efecto("Deslizar", "des", [["No", "0"], ["Lento", "1"], ["Medio", "2"], ["Rápido", "3"]]),
-    efecto("Arpegio", "arp", [["Ninguno", ""], ["Mayor", "mayor"], ["Menor", "menor"], ["Quinta", "quinta"], ["Octava", "octava"], ["Sus4", "sus4"], ["Disminuido", "disminuido"], ["Séptima", "septima"]]));
+    efecto("Vibrato", "4", [["No", null], ["Suave", VIB_NIVEL[1]], ["Medio", VIB_NIVEL[2]], ["Fuerte", VIB_NIVEL[3]]]),
+    efecto("Deslizar", "3", [["No", null], ["Lento", DES_NIVEL[1]], ["Medio", DES_NIVEL[2]], ["Rápido", DES_NIVEL[3]]]),
+    efecto("Arpegio", "0", [["Ninguno", null], ["Mayor", ACORDES.mayor], ["Menor", ACORDES.menor], ["Quinta", ACORDES.quinta], ["Octava", ACORDES.octava], ["Sus4", ACORDES.sus4], ["Disminuido", ACORDES.disminuido], ["Séptima", ACORDES.septima]]));
   cont.append(
     el("button", { class: "btn peq", onclick: () => oirUn(vozSel, x.n, x.c.i, x.c.v, 500) }, "🔊 Oír"),
     el("button", { class: "btn peq", onclick: borrarSel }, "Borrar"));
@@ -503,8 +532,10 @@ function pintarGuardado() {
 }
 function pintarTodo() {
   arreglarSeleccion();
-  pintarCabecera(); pintarTransporte(); pintarSecciones(); pintarVoces(); pintarInstrumentos();
-  pintarTeclas(); pintarRegla(); pintarRejilla(); pintarMapa(); pintarNotaPanel(); pintarEscala(); pintarPiano(); pintarHistoria(); pintarGuardado();
+  pintarCabecera(); pintarTransporte(); pintarHistoria(); pintarGuardado();
+  if (modoTracker()) { trk.pintar(); return; }
+  pintarSecciones(); pintarVoces(); pintarInstrumentos();
+  pintarTeclas(); pintarRegla(); pintarRejilla(); pintarMapa(); pintarNotaPanel(); pintarEscala(); pintarPiano();
 }
 function centrar() {
   // Coloca la vista en las notas de la voz (o en el Do4 si está vacía).
@@ -528,9 +559,9 @@ function celdaDe(e) {
 }
 function golpe(f, k, quitar) {
   const p = pistaDe(vozSel);
-  if (quitar) { if (p[f] && p[f].n >= 0 && p[f].i === k.i) { p[f] = null; return true; } return false; }
-  if (p[f] && p[f].n >= 0 && p[f].i === k.i) return false;
-  p[f] = { n: k.x.nota, i: k.i }; normalizar(p); return true;
+  if (quitar) { if (tieneNota(p[f]) && p[f].i === k.i) { p[f] = soloFx(p[f]); return true; } return false; }
+  if (tieneNota(p[f]) && p[f].i === k.i) return false;
+  p[f] = { ...(p[f] || {}), n: k.x.nota, i: k.i }; normalizar(p); return true;
 }
 // En pantallas táctiles, un dedo edita y dos dedos mueven la vista.
 const dedos = new Map();
@@ -561,7 +592,7 @@ $("#rejilla").addEventListener("pointerdown", (e) => {
   if (modoVoz() === "bateria") {
     if (!c.kit) return;
     apuntar();
-    const p = pistaDe(vozSel), habia = p[c.f] && p[c.f].n >= 0 && p[c.f].i === c.kit.i;
+    const p = pistaDe(vozSel), habia = tieneNota(p[c.f]) && p[c.f].i === c.kit.i;
     golpe(c.f, c.kit, habia);
     if (!habia) { oirUn(vozSel, c.kit.x.nota, c.kit.i, 15, 250); sel = c.f; } else sel = null;
     arrastre = { tipo: "golpes", kit: c.kit, quitar: habia, ultima: c.f };
@@ -637,9 +668,9 @@ $("#rejilla").addEventListener("contextmenu", (e) => {
 });
 function borrarSel() {
   if (sel == null) return;
-  const p = pistaDe(vozSel); if (!p[sel] || p[sel].n < 0) return;
+  const p = pistaDe(vozSel); if (!tieneNota(p[sel])) return;
   apuntar();
-  if (modoVoz() === "bateria") p[sel] = null; else quitarNota(sel);
+  if (modoVoz() === "bateria") p[sel] = soloFx(p[sel]); else quitarNota(sel);
   normalizar(p); sel = null; cambio();
 }
 $("#teclas").addEventListener("pointerdown", (e) => {
@@ -697,9 +728,11 @@ const TECLADO = { z: 0, s: 1, x: 2, d: 3, c: 4, v: 5, g: 6, b: 7, h: 8, n: 9, j:
   q: 12, 2: 13, w: 14, 3: 15, e: 16, r: 17, 5: 18, t: 19, 6: 20, y: 21, 7: 22, u: 23, i: 24, 9: 25, o: 26, 0: 27, p: 28 };
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input[type=text], input[type=number], select, textarea, dialog")) return;
+  if (modoTracker() && trk.teclaAbajo(e)) { e.preventDefault(); return; }
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); e.shiftKey ? rehacer() : deshacer(); return; }
   if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); rehacer(); return; }
+  if (modoTracker()) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === " ") { e.preventDefault(); tocar("cancion"); return; }
   if (k === "delete" || k === "backspace") { e.preventDefault(); borrarSel(); return; }
@@ -725,7 +758,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (k in TECLADO) { e.preventDefault(); pulsar(k, octava * 12 + TECLADO[k], instVoz()); }
 });
-document.addEventListener("keyup", (e) => levantar(e.key.toLowerCase()));
+document.addEventListener("keyup", (e) => { if (modoTracker()) trk.teclaArriba(e); else levantar(e.key.toLowerCase()); });
 window.addEventListener("blur", () => { for (const k of [...teclasPulsadas.keys()]) levantar(k); });
 
 // ---------- Controles ----------
@@ -740,10 +773,10 @@ $("#velocidad").onchange = (e) => { apuntar(); C.velocidad = +e.target.value; ca
 $("#swing").onchange = (e) => { apuntar(); C.swing = e.target.checked; cambio(); };
 $("#filas").onchange = (e) => {
   const nf = +e.target.value;
-  const pierde = nf < C.filas && C.bloques.some((b) => b.voces.some((p) => p.slice(nf).some((c) => c && c.n >= 0)));
+  const pierde = nf < C.filas && C.patrones.some((pv) => pv.some((p) => p.slice(nf).some(esEvento)));
   if (pierde && !confirm(`Las notas a partir de la fila ${nf + 1} se borrarán. ¿Seguro?`)) { e.target.value = C.filas; return; }
   apuntar();
-  C.bloques.forEach((b) => b.voces.forEach((p, v) => { if (nf < p.length) p.length = nf; else while (p.length < nf) p.push(null); normalizar(p); }));
+  C.patrones.forEach((pv) => pv.forEach((p) => { if (nf < p.length) p.length = nf; else while (p.length < nf) p.push(null); normalizar(p); }));
   C.filas = nf; cambio();
 };
 $("#osc").onchange = async (e) => { document.body.classList.toggle("osc", e.target.checked); localStorage.setItem("componer:osc", e.target.checked ? "1" : ""); if (worker) mandar({ t: "osciloscopio", on: e.target.checked }); };
@@ -757,12 +790,21 @@ $("#inst-copiar").onclick = () => {
   x.nombre = x.nombre + " (copia)"; C.instrumentos.push(x);
   C.porVoz[vozSel] = C.instrumentos.length - 1; cambio(); editarInstrumento(C.instrumentos.length - 1);
 };
+// Los patrones que ya no suenan en ningún sitio del orden se borran y los demás se renumeran.
+function limpiarPatrones() {
+  C.patrones = C.patrones.map((pv, v) => {
+    const usados = [...new Set(C.orden.map((t) => t[v]))].sort((a, z) => a - z), mapa = {};
+    const nuevos = usados.map((k, j) => { mapa[k] = j; return pv[k] || vacia(); });
+    C.orden.forEach((t) => (t[v] = mapa[t[v]]));
+    return nuevos;
+  });
+}
 function seccion(accion) {
   apuntar();
-  const b = C.orden[ordenSel];
-  if (accion === "repetir") { C.orden.push(b); ordenSel = C.orden.length - 1; }
-  else if (accion === "copia") { const nb = copia(C.bloques[b]); nb.nombre = nombreBloqueNuevo(); C.bloques.push(nb); C.orden.splice(ordenSel + 1, 0, C.bloques.length - 1); ordenSel++; }
-  else if (accion === "nueva") { C.bloques.push(bloqueVacio(M().voces, C.filas, nombreBloqueNuevo())); C.orden.push(C.bloques.length - 1); ordenSel = C.orden.length - 1; }
+  const t = filaOrden();
+  if (accion === "repetir") { C.orden.push([...t]); ordenSel = C.orden.length - 1; }
+  else if (accion === "copia") { const nt = t.map((p, v) => C.patrones[v].push(copia(C.patrones[v][p])) - 1); C.orden.splice(ordenSel + 1, 0, nt); ordenSel++; }
+  else if (accion === "nueva") { C.orden.push(t.map((_, v) => C.patrones[v].push(vacia()) - 1)); ordenSel = C.orden.length - 1; }
   else if (accion === "izq" && ordenSel > 0) { [C.orden[ordenSel - 1], C.orden[ordenSel]] = [C.orden[ordenSel], C.orden[ordenSel - 1]]; ordenSel--; }
   else if (accion === "der" && ordenSel < C.orden.length - 1) { [C.orden[ordenSel + 1], C.orden[ordenSel]] = [C.orden[ordenSel], C.orden[ordenSel + 1]]; ordenSel++; }
   else if (accion === "bucle") C.bucle = ordenSel;
@@ -770,12 +812,9 @@ function seccion(accion) {
     if (C.orden.length < 2) { historia.pop(); return aviso("La canción necesita al menos una sección."); }
     C.orden.splice(ordenSel, 1);
     if ((C.bucle || 0) >= C.orden.length || (C.bucle || 0) > ordenSel) C.bucle = Math.max(0, (C.bucle || 0) - 1);
-    // Las secciones que ya no suenan en ningún sitio se borran.
-    const usados = [...new Set(C.orden)].sort((a, z) => a - z), mapa = {};
-    C.bloques = usados.map((k, j) => { mapa[k] = j; return C.bloques[k]; });
-    C.orden = C.orden.map((k) => mapa[k]);
+    limpiarPatrones();
     ordenSel = Math.min(ordenSel, C.orden.length - 1);
-  } else if (accion === "limpiar") { bloque().voces[vozSel] = Array(C.filas).fill(null); }
+  } else if (accion === "limpiar") { C.patrones[vozSel][t[vozSel]] = vacia(); }
   else { historia.pop(); return; }
   sel = null; cambio();
 }
@@ -799,7 +838,7 @@ function aviso(t, ms = 4000) { const a = $("#aviso"); a.textContent = t; a.hidde
 
 function abrir(c, msg) {
   if (pos.tocando) parar();
-  C = c; historia = []; futuro = []; ordenSel = 0; vozSel = 0; sel = null; cursor = 0;
+  C = migrar(c); historia = []; futuro = []; ordenSel = 0; vozSel = 0; sel = null; cursor = 0;
   if (!C.porVoz) C.porVoz = [];
   enviarCancion(); guardar(true); pintarTodo(); centrar();
   if (msg) aviso(msg);
@@ -823,27 +862,32 @@ $("#maquina").onclick = () => elegirMaquina("Cambiar de máquina", (m, v) => {
 // Pasa la canción a otra máquina: mismas notas, instrumentos equivalentes por nombre.
 function convertir(m, v) {
   const viejos = C.instrumentos, nuevos = copia(FABRICA[m]), nv = MAQUINAS[m].voces;
-  const esBateria = (p) => { const ns = p.filter((c) => c && c.n >= 0); return ns.length && ns.filter((c) => viejos[c.i]?.tipo === "bateria").length > ns.length / 2; };
+  const esBateria = (pv) => { const ns = pv.flat().filter(tieneNota); return ns.length && ns.filter((c) => viejos[c.i]?.tipo === "bateria").length > ns.length / 2; };
   // A qué voz nueva va cada voz vieja (en la Game Boy, la batería va a la voz de ruido).
   const destino = [];
-  const ref = C.bloques[0].voces;
-  if (m === "gb") { let libre = 0; ref.forEach((p, k) => { if (esBateria(p) && !destino.includes(3)) destino[k] = 3; else { while (libre === 3 || destino.includes(libre)) libre++; destino[k] = libre < 3 ? libre : -1; libre++; } }); }
-  else ref.forEach((p, k) => (destino[k] = k < nv ? k : -1));
+  if (m === "gb") { let libre = 0; C.patrones.forEach((pv, k) => { if (esBateria(pv) && !destino.includes(3)) destino[k] = 3; else { while (libre === 3 || destino.includes(libre)) libre++; destino[k] = libre < 3 ? libre : -1; libre++; } }); }
+  else C.patrones.forEach((pv, k) => (destino[k] = k < nv ? k : -1));
   const buscar = (vieja, voz) => {
     const ok = nuevos.map((x, i) => ({ x, i })).filter(({ x }) => sirveParaVoz(m, x, voz));
     return (ok.find(({ x }) => x.nombre === vieja?.nombre) || ok.find(({ x }) => (x.tipo || "") === (vieja?.tipo || "")) || ok[0] || { i: 0 }).i;
   };
-  C.bloques.forEach((b) => {
-    const vs = Array.from({ length: nv }, () => Array(C.filas).fill(null));
-    b.voces.forEach((p, k) => { const d = destino[k]; if (d == null || d < 0 || d >= nv) return; vs[d] = p.map((c) => (c && c.n >= 0 ? { ...c, i: buscar(viejos[c.i], d), ...(nuevos[buscar(viejos[c.i], d)].tipo === "bateria" ? { n: nuevos[buscar(viejos[c.i], d)].nota } : {}) } : c)); });
-    b.voces = vs;
+  const patrones = Array.from({ length: nv }, () => [vacia()]);
+  const orden = C.orden.map(() => Array(nv).fill(0));
+  C.patrones.forEach((pv, k) => {
+    const d = destino[k]; if (d == null || d < 0 || d >= nv) return;
+    patrones[d] = pv.map((p) => p.map((c) => {
+      if (!c || c.i == null) return c;
+      const j = buscar(viejos[c.i], d);
+      return tieneNota(c) && nuevos[j].tipo === "bateria" ? { ...c, i: j, n: nuevos[j].nota } : { ...c, i: j };
+    }));
+    C.orden.forEach((t, r) => (orden[r][d] = t[k]));
   });
   const modos = Array(nv).fill("notas");
   (C.modos || []).forEach((x, k) => { const d = destino[k]; if (d >= 0 && d < nv) modos[d] = x; });
   if (m === "gb") modos[3] = "bateria";
   C.modos = modos;
   C.porVoz = Array.from({ length: nv }, (_, k) => buscar(viejos[(C.porVoz || [])[destino.indexOf(k)]], k));
-  C.instrumentos = nuevos; C.maquina = m; C.variante = v; C.silencios = 0;
+  C.instrumentos = nuevos; C.patrones = patrones; C.orden = orden; C.maquina = m; C.variante = v; C.silencios = 0;
   vozSel = 0; sel = null;
 }
 
@@ -900,13 +944,13 @@ function paraCompartir(c) {
 function desdeCompartido(txt) {
   const c = JSON.parse(txt);
   const fab = FABRICA[c.maquina];
-  if (!fab || !Array.isArray(c.bloques) || !Array.isArray(c.orden)) throw new Error("no es una canción de Componer");
+  if (!fab || !(Array.isArray(c.bloques) || Array.isArray(c.patrones)) || !Array.isArray(c.orden)) throw new Error("no es una canción de Componer");
   c.instrumentos = c.instrumentos.map((x) => (x.f ? copia(fab.find((y) => y.nombre === x.f && (y.canal || "") === (x.c || "")) || fab[0]) : x));
   c.id = nuevaCancion().id; c.creada = c.cambiada = Date.now();
-  return c;
+  return migrar(c);
 }
 async function compartir() {
-  const url = location.origin + location.pathname + "#c=" + await comprimir(paraCompartir(C));
+  const url = location.origin + location.pathname.replace(/componer\.html$/, "") + "#c=" + await comprimir(paraCompartir(C));
   try {
     if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ title: C.titulo, text: `«${C.titulo}», hecha con Componer`, url });
     else { await navigator.clipboard.writeText(url); aviso("Enlace copiado: quien lo abra tendrá la canción entera."); }
@@ -1094,7 +1138,7 @@ const sync = (() => {
           if (!l || (l.cambiada || 0) < r.ts) { try { loc[id] = JSON.parse(r.d); traer = true; } catch (e) {} }
         }
         for (const [id, l] of Object.entries(loc)) if (!remoto[id] || remoto[id].ts < (l.cambiada || 0)) pendientes.add(id);
-        if (traer) { guardarTodas(loc); if (loc[C.id] && JSON.stringify(loc[C.id]) !== JSON.stringify(C) && !pos.tocando) { C = loc[C.id]; enviarCancion(); pintarTodo(); } }
+        if (traer) { guardarTodas(loc); if (loc[C.id] && JSON.stringify(loc[C.id]) !== JSON.stringify(C) && !pos.tocando) { C = migrar(loc[C.id]); enviarCancion(); pintarTodo(); } }
         if (pendientes.size) api.subir();
         poner("ok");
       }, (e) => poner("error", e.code === "permission-denied" ? "Firestore ha rechazado el acceso" : e.message || String(e)));
@@ -1120,6 +1164,62 @@ const sync = (() => {
   return api;
 })();
 
+// ---------- Modo tracker ----------
+function silenciar(m) { C.silencios = m; mandar({ t: "silenciar", m }); guardar(); pintarTodo(); }
+const app = {
+  get C() { return C; }, set C(v) { C = v; },
+  get ordenSel() { return ordenSel; }, set ordenSel(v) { ordenSel = v; },
+  get pos() { return pos; },
+  el, $, esc, apuntar, cambio, guardar, enviarCancion, oir, soltar, oirUn, tocar, parar, mandar, mascara, silenciar, letras, limpiarPatrones, vacia,
+  instDe, color, aviso, dialogo, cerrar, pie, lienzo, editarInstrumento, instVoz, historia: () => historia,
+};
+const trk = iniciarTracker(app);
+function ponerModo(tracker) {
+  document.body.classList.toggle("tracker", tracker);
+  localStorage.setItem("componer:modo", tracker ? "tracker" : "guiado");
+  $("#b-modo").textContent = tracker ? "Modo guiado" : "Modo tracker";
+  $("#b-modo").title = tracker ? "Volver a la rejilla de notas" : "Ver la canción como en un tracker clásico, con comandos y tablas";
+  if (tracker && tactil() && !matchMedia("(min-width: 900px)").matches) aviso("El modo tracker está pensado para escribir con teclado. En el móvil es más cómodo el modo guiado.", 6000);
+  pintarTodo();
+  if (tracker) trk.mostrar(); else centrar();
+}
+$("#b-modo").onclick = () => ponerModo(!modoTracker());
+
+// ---------- Teclado MIDI ----------
+let midi = null;
+$("#b-midi").onclick = async () => {
+  if (midi) { midi.inputs.forEach((i) => (i.onmidimessage = null)); midi = null; $("#b-midi").classList.remove("on"); return aviso("Teclado MIDI desconectado."); }
+  if (!navigator.requestMIDIAccess) return aviso("Este navegador no puede usar teclados MIDI (Safari y el iPhone no lo permiten). Prueba con Chrome, Edge o Firefox.", 6000);
+  try { midi = await navigator.requestMIDIAccess(); } catch (e) { return aviso("No se ha dado permiso para usar el teclado MIDI."); }
+  const enganchar = () => midi.inputs.forEach((i) => (i.onmidimessage = alMidi));
+  enganchar(); midi.onstatechange = enganchar;
+  $("#b-midi").classList.add("on");
+  aviso(midi.inputs.size ? `Teclado MIDI conectado (${[...midi.inputs.values()].map((i) => i.name).join(", ")}).` : "Permiso concedido. Conecta el teclado MIDI y toca: se detecta solo.", 5000);
+};
+function alMidi(ev) {
+  const [st, n, vel] = ev.data, tipo = st & 0xF0;
+  if (tipo !== 0x90 && tipo !== 0x80) return;
+  const on = tipo === 0x90 && vel > 0;
+  const nota = Math.max(0, Math.min(95, n - 12));   // MIDI 60 (Do central) = Do4
+  if (modoTracker()) return trk.notaExterna(nota, vel, on);
+  if (on) pulsar("midi" + n, nota, instVoz()); else levantar("midi" + n);
+}
+
+// ---------- Dentro del reproductor ----------
+// En la pestaña ♫ Componer del reproductor, esta página va dentro de un marco: sobran la flecha y
+// el logotipo, la guía se abre en la ventana entera y, al cambiar de pestaña, se para la música.
+const dentro = new URLSearchParams(location.search).has("dentro") && window.top !== window.self;
+if (dentro) {
+  document.body.classList.add("dentro");
+  $("header a[href='ayuda.html#componer']").target = "_top";
+  addEventListener("message", (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.t !== "parar") return;
+    if (pos.tocando) parar();
+    for (const k of [...teclasPulsadas.keys()]) levantar(k);
+    if (ctx && ctx.state === "running") ctx.suspend();
+  });
+}
+
 // ---------- Arranque ----------
 async function arrancar() {
   $("#osc").checked = localStorage.getItem("componer:osc") === "1";
@@ -1128,12 +1228,12 @@ async function arrancar() {
   if (location.hash.startsWith("#c=")) {
     try { c = desdeCompartido(await descomprimir(location.hash.slice(3))); msg = `«${c.titulo}» abierta desde un enlace y guardada en tus canciones.`; }
     catch (e) { msg = "El enlace no contiene una canción válida."; }
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(null, "", location.pathname + location.search);
   }
   if (!c) { const t = todas(), id = localStorage.getItem(ACTUAL); c = t[id] || Object.values(t).sort((a, z) => (z.cambiada || 0) - (a.cambiada || 0))[0]; }
   if (!c) { c = PLANTILLAS[0].crear(); msg = "Te dejamos una plantilla para empezar: pulsa «▶ Canción» para oírla, o «Primeros pasos»."; }
-  C = c; if (!C.porVoz) C.porVoz = [];
-  pintarTodo(); centrar(); pintarOctava();
+  C = migrar(c); if (!C.porVoz) C.porVoz = [];
+  ponerModo(localStorage.getItem("componer:modo") === "tracker"); pintarOctava();
   if (msg) aviso(msg, 6000);
   if (!localStorage.getItem("componer:visto")) { localStorage.setItem("componer:visto", "1"); setTimeout(primerosPasos, 400); }
   guardar(true);

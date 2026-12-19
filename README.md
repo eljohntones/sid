@@ -15,11 +15,12 @@ El botón **CPC** de la cabecera cambia a la música del Amstrad CPC, con las mi
 
 ## Componer
 
-El botón **♫** abre `componer.html`, el modo guiado de un tracker de chipmusic: rejilla de notas, instrumentos de fábrica, efectos con nombre, escalas, plantillas por estilo y lecciones. Compone para el Commodore 64 (SID 6581/8580), el chip AY/YM (Amstrad CPC, ZX Spectrum 128, Atari ST) y la Game Boy.
+La pestaña **♫ Componer** (junto a C64 y CPC) muestra `componer.html` dentro de un marco (`?dentro=1`; también funciona como página suelta), el modo guiado de un tracker de chipmusic: rejilla de notas, instrumentos de fábrica, efectos con nombre, escalas, plantillas por estilo y lecciones. Compone para el Commodore 64 (SID 6581/8580), el chip AY/YM (Amstrad CPC, ZX Spectrum 128, Atari ST) y la Game Boy.
 
 - **Motor** (`tools/tracker`, compilado a WebAssembly en `vendor/tracker` por el flujo «Motor del tracker»): [reSIDfp](https://github.com/libsidplayfp/libresidfp), [ayumi](https://github.com/true-grue/ayumi) y la APU de la Game Boy de [game-music-emu](https://github.com/libgme/game-music-emu), a los que se les escriben registros uno a uno.
 - **Secuenciador** (`tracker/secuenciador.js`): en cada fotograma convierte notas, instrumentos (tablas de onda, volumen, tono, pulso y filtro) y efectos (vibrato, deslizar, arpegio, reinicio duro del SID) en escrituras de registros, como el programa de música de la máquina.
 - **Audio** (`worker-tracker.js` y `tracker/salida.js`): el worker genera trozos de 512 muestras que pide un AudioWorklet, para que las notas tocadas a mano suenen enseguida.
+- **Modo tracker** (`componer-tracker.js`): la misma canción como en un tracker clásico. Rejilla con nota, instrumento, volumen y dos efectos por voz (comandos 0, 1, 2, 3, 4, 9, B, D, F, G, K y S), orden con un patrón por voz, selección (copiar, pegar, transponer, interpolar, invertir, escalar volumen), editor de tablas de instrumento, groove, PAL/NTSC y teclado MIDI. El formato de canción es la versión 2 (`patrones` por voz y `orden`); las canciones de la versión 1 se convierten solas (`migrar` en `tracker/secuenciador.js`).
 - Las canciones se guardan en el navegador (`componer:canciones`) y, con cuenta, en Firestore (`users/{uid}/sid/canciones`). Se comparten con un enlace que lleva la canción comprimida y se exportan a WAV o a un archivo `.componer.json`.
 
 ## Qué hace

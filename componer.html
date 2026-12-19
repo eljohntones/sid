@@ -102,6 +102,54 @@ dialog .pie { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14
 .lecc > b { display: block; margin-bottom: 4px; }
 #aviso { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--acento); border-radius: 10px; padding: 10px 16px; z-index: 50; max-width: 92vw; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
 #progreso { width: 100%; }
+body.dentro header > a.icono:first-child, body.dentro header h1 { display: none; }
+/* Modo tracker */
+#trk { display: none; }
+body.tracker #central, body.tracker #lateral, body.tracker #secciones { display: none; }
+body.tracker #trk { display: grid; grid-template-columns: 230px 1fr 270px; flex: 1; min-height: 0; width: 100%; }
+#trk h2 { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); margin: 12px 0 6px; }
+#trk h4 { margin: 14px 0 4px; font-size: 14px; color: var(--vivo); }
+.trk-izq, .trk-der { overflow-y: auto; padding: 0 12px 12px; }
+.trk-izq { border-right: 1px solid var(--linea); }
+.trk-der { border-left: 1px solid var(--linea); }
+.trk-centro { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.trk-barra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--linea); }
+.trk-barra .sep { width: 1px; align-self: stretch; background: var(--linea); margin: 0 2px; }
+.trk-barra b { font-family: var(--mono); font-size: 13px; }
+.trk-rejilla { flex: 1; overflow: auto; position: relative; background: #14112f; min-height: 260px; }
+.trk-cab { position: sticky; top: 0; z-index: 2; display: flex; background: var(--panel); border-bottom: 1px solid var(--linea); width: max-content; min-width: 100%; }
+.trk-voz { display: flex; gap: 6px; align-items: center; padding: 5px 8px; font-size: 13px; border-left: 1px solid var(--linea); }
+.trk-voz.on b { color: var(--acento); }
+.trk-m { background: none; border: 1px solid var(--linea); border-radius: 5px; font: 700 11px var(--mono); padding: 1px 5px; }
+.trk-m.on { background: var(--rojo); border-color: var(--rojo); color: #14122e; }
+#trk-c { display: block; outline: none; }
+.trk-estado { padding: 6px 12px; font-size: 13px; color: var(--suave); border-top: 1px solid var(--linea); min-height: 32px; }
+.trk-orden table { border-collapse: collapse; font: 13px var(--mono); width: 100%; }
+.trk-orden th { color: var(--suave); font-weight: 400; font-size: 11px; text-align: center; }
+.trk-orden td { padding: 2px 4px; text-align: center; }
+.trk-orden tr.on { background: var(--panel); }
+.trk-orden tr.sonando td.letra { color: var(--vivo); }
+.trk-orden td.letra { color: var(--estrella); font-weight: 700; }
+.trk-orden td.pat { cursor: pointer; border-radius: 4px; }
+.trk-orden td.pat:hover { background: var(--panel2); }
+.trk-orden td.pat.cur { outline: 1px solid var(--vivo); }
+.trk-orden { max-height: 40vh; overflow-y: auto; }
+.trk-patron { margin: 8px 0; padding: 8px; border: 1px solid var(--linea); border-radius: 8px; }
+.trk-botones { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+.ctl2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0; font-size: 14px; }
+.ctl2 input[type=text] { width: 100px; font-family: var(--mono); }
+.ctl2 small { flex-basis: 100%; font-size: 12px; }
+.tablas .tabla { margin: 8px 0; }
+.tablas .tabla b { display: block; font-size: 14px; }
+.tablas .tabla input { width: 100%; font-family: var(--mono); }
+.tablas canvas.mini { display: block; width: 100%; height: 34px; margin: 3px 0; }
+.tablas small { font-size: 12px; display: block; }
+input.mal { border-color: var(--rojo) !important; }
+.trk-cmds dt { font-family: var(--mono); font-weight: 700; color: var(--estrella); margin-top: 6px; }
+.trk-cmds dd { margin: 0 0 0 0; color: var(--suave); font-size: 14px; }
+#b-midi.on { background: var(--acento); border-color: var(--acento); color: #14122e; }
+@media (max-width: 1100px) { body.tracker #trk { grid-template-columns: 190px 1fr; } .trk-der { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--linea); } }
+@media (max-width: 700px) { body.tracker #trk { grid-template-columns: 1fr; } .trk-izq { border-right: 0; } .trk-rejilla { min-height: 50vh; } }
 @media (max-width: 900px) {
   #area { flex-direction: column; }
   #lateral { width: auto; border-left: 0; border-top: 1px solid var(--linea); max-height: none; overflow: visible; }
@@ -123,6 +171,7 @@ dialog .pie { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14
   <button class="icono" id="b-plantillas" title="Plantillas por estilo">Plantillas</button>
   <button class="icono" id="b-mis" title="Mis canciones">Mis canciones</button>
   <button class="icono" id="b-mas" title="Exportar, compartir y abrir">⋯</button>
+  <button class="icono" id="b-modo" title="Ver la canción como en un tracker clásico">Modo tracker</button>
   <button class="icono" id="b-pasos" title="Primeros pasos">Primeros pasos</button>
   <a class="icono" href="ayuda.html#componer" title="Guía: para qué sirve cada cosa" aria-label="Guía">?</a>
 </header>
@@ -139,6 +188,7 @@ dialog .pie { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14
   <button class="btn" id="rehacer" title="Rehacer (Ctrl+Y)">↷</button>
   <label class="chk" title="Ver la forma de onda de cada voz mientras suena"><input type="checkbox" id="osc"> Osciloscopio</label>
   <label class="chk" title="Mientras suena, la vista sigue a la sección que se está tocando"><input type="checkbox" id="seguir" checked> Seguir</label>
+  <button class="btn" id="b-midi" title="Tocar y escribir con un teclado MIDI conectado al ordenador">MIDI</button>
   <span id="estado" class="suave" style="margin-left:auto;font-size:13px"></span>
 </div>
 <div id="explica"></div>

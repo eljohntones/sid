@@ -124,9 +124,19 @@ label.check input { width: 18px; height: 18px; accent-color: var(--acento); }
 #cabecera { padding: 0 16px 8px; }
 /* Amstrad CPC: mismo reproductor con acento amarillo; el texto sobre el acento pasa a oscuro. */
 header h1 b { font-weight: inherit; }
-#cpc { font: 700 12px var(--mono); padding: 0 8px; }
+#pestanas { display: flex; border: 1px solid var(--linea); border-radius: 10px; overflow: hidden; height: 38px; flex: none; }
+#pestanas button { background: none; border: 0; border-left: 1px solid var(--linea); color: var(--texto); font: 700 12px var(--mono); padding: 0 10px; white-space: nowrap; }
+#pestanas button:first-child { border-left: 0; }
+#pestanas button:hover { background: var(--panel); }
+#pestanas button[aria-selected="true"] { background: var(--acento); color: #17153a; }
 body.cpc { --acento: #ffe14d; }
-body.cpc #cpc { background: var(--acento); border-color: var(--acento); color: #17153a; }
+/* Pestaña Componer: el compositor ocupa la pantalla bajo la cabecera. */
+body.componer { --acento: #9bd35a; overflow: hidden; }
+body.componer > :not(header):not(#componer-marco):not(dialog):not(script) { display: none !important; }
+body.componer #estado-caja > *, body.componer #azar, body.componer #radio { visibility: hidden; }
+body.componer #azar, body.componer #radio { display: none; }
+#componer-marco { position: fixed; left: 0; right: 0; bottom: 0; top: var(--alto-cab, 64px); width: 100%; height: calc(100% - var(--alto-cab, 64px)); border: 0; border-top: 1px solid var(--linea); background: #17153a; display: none; }
+body.componer #componer-marco { display: block; }
 body.cpc #modos button.on, body.cpc li.on .play, body.cpc #r-play, body.cpc .mini.on, body.cpc dialog form button { color: #17153a; }
 #lista li.grab { border: 1px dashed var(--linea); margin-bottom: 4px; }
 .mp3 { width: 36px; height: 36px; border-radius: 50%; border: 1px dashed var(--suave); color: var(--suave); flex: none; display: flex; align-items: center; justify-content: center; font: 700 9px var(--mono); }
@@ -134,7 +144,7 @@ body.cpc #modos button.on, body.cpc li.on .play, body.cpc #r-play, body.cpc .min
 ul.pistas { list-style: none; padding: 0; margin: 8px 0; font-size: 14px; }
 ul.pistas li { padding: 4px 0; }
 ul.pistas a { color: var(--vivo); }
-@media (max-width: 440px) { header { gap: 6px; padding-left: 12px; padding-right: 12px; } #estado { font-size: 11px; } .fuentes { width: 24px; height: 24px; } #estado .largo { display: none; } .icono { min-width: 36px; padding: 0 8px; } }
+@media (max-width: 440px) { header { gap: 6px; padding-left: 12px; padding-right: 12px; } #estado { font-size: 11px; } .fuentes { width: 24px; height: 24px; } #estado .largo { display: none; } .icono { min-width: 36px; padding: 0 8px; } #pestanas .largo { display: none; } #pestanas button { padding: 0 8px; } #titulo-maquina { display: none; } }
 #cabecera:empty { display: none; }
 .cab { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
 .cab h2 { margin: 0 0 4px; font-size: 19px; }
@@ -171,10 +181,13 @@ dialog { max-height: 88vh; overflow-y: auto; }
 <header>
   <h1><span>▚</span> <b id="titulo-maquina">SID</b></h1>
   <div id="estado-caja"><span id="estado">Cargando…</span><button class="fuentes" id="fuentes" type="button" title="De dónde sale la música" aria-label="De dónde sale la música">?</button></div>
-  <button class="icono" id="cpc" aria-pressed="false" title="Música del Amstrad CPC" aria-label="Amstrad CPC">CPC</button>
+  <div id="pestanas" role="tablist" aria-label="Reproductores y Componer">
+    <button role="tab" data-p="c64" aria-selected="true" title="Música del Commodore 64">C64</button>
+    <button role="tab" data-p="cpc" aria-selected="false" title="Música del Amstrad CPC">CPC</button>
+    <button role="tab" data-p="componer" aria-selected="false" title="Componer tu propia música de chip" aria-label="Componer">♫<span class="largo"> Componer</span></button>
+  </div>
   <button class="icono" id="azar" title="Un tema al azar de toda la colección" aria-label="Tema al azar">🎲</button>
   <button class="icono" id="radio" title="Radio: temas al azar sin parar" aria-label="Radio">📻</button>
-  <a class="icono" id="componer" href="componer.html" title="Componer tu propia música de chip" aria-label="Componer">♫</a>
   <button class="icono" id="ajustes" title="Ajustes" aria-label="Ajustes">⚙</button>
   <a class="icono" id="guia" href="ayuda.html" title="Guía: para qué sirve cada cosa" aria-label="Guía">?</a>
 </header>
