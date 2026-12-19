@@ -4,6 +4,7 @@ import { MAQUINAS, ACORDES, VIB_NIVEL, DES_NIVEL, NOMBRES, nombreNota, duracion,
 import { FABRICA, EXPLICA, VOCES, VARIANTES, sirveParaVoz, copia, bloqueVacio, nuevaCancion, PLANTILLAS, ESCALAS, SIERRA_GB, SENO_GB, CUADRADA_GB } from "./tracker/instrumentos.js";
 import { TRIANGULO } from "./tracker/secuenciador.js";
 import { iniciarTracker } from "./componer-tracker.js";
+import { descomprimir, desdeCompartido, enlaceCancion, CLAVE, ACTUAL } from "./tracker/compartir.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...hijos) => {
@@ -29,7 +30,6 @@ let pos = { o: -1, f: -1, tocando: false };
 let ultimasVoces = null;
 
 // ---------- Guardado en el navegador ----------
-const CLAVE = "componer:canciones", ACTUAL = "componer:actual";
 function todas() { try { return JSON.parse(localStorage.getItem(CLAVE) || "{}"); } catch (e) { return {}; } }
 function guardarTodas(t) { try { localStorage.setItem(CLAVE, JSON.stringify(t)); return true; } catch (e) { aviso("No queda sitio para guardar en este navegador."); return false; } }
 let tGuardar = null, ultimoGuardado = 0;
@@ -909,6 +909,7 @@ function misCanciones() {
         el("small", {}, `${NOMBRE_MAQ[c.maquina]} · ${Math.floor(d / 60)}:${String(Math.round(d % 60)).padStart(2, "0")} · ${fecha(c.cambiada || c.creada)}`),
         el("div", { class: "acc" },
           el("button", { class: "btn peq primario", onclick: () => { cerrar(); abrir(c); } }, "Abrir"),
+          el("button", { class: "btn peq", title: "Escucharla en el reproductor", onclick: () => { cerrar(); if (c.id !== C.id) abrir(c); escucharEnReproductor(c.id); } }, "En el reproductor"),
           el("button", { class: "btn peq", onclick: () => { const n = copia(c); n.id = nuevaCancion().id; n.titulo = (c.titulo || "Sin título") + " (copia)"; n.creada = Date.now(); cerrar(); abrir(n, "Copia creada."); } }, "Duplicar"),
           el("button", { class: "btn peq", onclick: () => {
             if (!confirm(`¿Borrar «${c.titulo || "Sin título"}»? No se puede deshacer.`)) return;
@@ -921,36 +922,8 @@ function misCanciones() {
 }
 $("#b-mis").onclick = misCanciones;
 
-// Compartir: la canción entera viaja comprimida en el enlace.
-async function comprimir(txt) {
-  const s = new Blob([txt]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-  const b = new Uint8Array(await new Response(s).arrayBuffer());
-  let bin = ""; for (const x of b) bin += String.fromCharCode(x);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-async function descomprimir(b64) {
-  const bin = atob(b64.replace(/-/g, "+").replace(/_/g, "/"));
-  const b = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  const s = new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return await new Response(s).text();
-}
-function paraCompartir(c) {
-  // Los instrumentos que no se han tocado viajan solo por su nombre.
-  const fab = FABRICA[c.maquina];
-  const ins = c.instrumentos.map((x) => { const f = fab.find((y) => y.nombre === x.nombre && (y.canal || "") === (x.canal || "")); return f && JSON.stringify(f) === JSON.stringify(x) ? { f: x.nombre, c: x.canal } : x; });
-  const { id, creada, cambiada, silencios, ...resto } = c;
-  return JSON.stringify({ ...resto, instrumentos: ins });
-}
-function desdeCompartido(txt) {
-  const c = JSON.parse(txt);
-  const fab = FABRICA[c.maquina];
-  if (!fab || !(Array.isArray(c.bloques) || Array.isArray(c.patrones)) || !Array.isArray(c.orden)) throw new Error("no es una canción de Componer");
-  c.instrumentos = c.instrumentos.map((x) => (x.f ? copia(fab.find((y) => y.nombre === x.f && (y.canal || "") === (x.c || "")) || fab[0]) : x));
-  c.id = nuevaCancion().id; c.creada = c.cambiada = Date.now();
-  return migrar(c);
-}
 async function compartir() {
-  const url = location.origin + location.pathname.replace(/componer\.html$/, "") + "#c=" + await comprimir(paraCompartir(C));
+  const url = await enlaceCancion(C, location.origin + location.pathname.replace(/componer\.html$/, ""));
   try {
     if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ title: C.titulo, text: `«${C.titulo}», hecha con Componer`, url });
     else { await navigator.clipboard.writeText(url); aviso("Enlace copiado: quien lo abra tendrá la canción entera."); }
@@ -972,8 +945,16 @@ function exportarWav() {
   };
   w.postMessage({ t: "wav", c: C, rate: 44100, segundos: duracion(C) });
 }
+// Escuchar en el reproductor: la canción suena allí, en «Mis listas → Mis canciones», con la cola,
+// el panel de voces y todo lo demás.
+function escucharEnReproductor(id = C.id) {
+  guardar(true);
+  if (dentro) parent.postMessage({ t: "escuchar", id }, location.origin);
+  else location.href = "./#mia=" + encodeURIComponent(id);
+}
 $("#b-mas").onclick = () => dialogo(el("h3", {}, "Exportar, compartir y abrir"),
   el("div", { class: "lista-d" },
+    el("div", { class: "it" }, el("b", {}, "Escuchar en el reproductor"), el("small", {}, "La canción suena en el reproductor, junto a tus otras canciones, y se puede añadir a listas y favoritos."), el("div", { class: "acc" }, el("button", { class: "btn primario", onclick: () => { cerrar(); escucharEnReproductor(); } }, "Escuchar"))),
     el("div", { class: "it" }, el("b", {}, "Compartir enlace"), el("small", {}, "La canción entera viaja dentro del enlace: quien lo abra puede oírla y cambiarla."), el("div", { class: "acc" }, el("button", { class: "btn primario", onclick: () => { cerrar(); compartir(); } }, "Compartir"))),
     el("div", { class: "it" }, el("b", {}, "Exportar a WAV"), el("small", {}, "Audio sin pérdida para escucharlo o publicarlo en cualquier sitio."), el("div", { class: "acc" }, el("button", { class: "btn", onclick: exportarWav }, "Exportar"))),
     el("div", { class: "it" }, el("b", {}, "Descargar la canción"), el("small", {}, "Un archivo .json con todo (notas e instrumentos) para guardarlo o abrirlo en otro dispositivo."), el("div", { class: "acc" }, el("button", { class: "btn", onclick: () => { descargar(nombreArchivo() + ".componer.json", JSON.stringify(C), "application/json"); cerrar(); } }, "Descargar"))),
@@ -988,7 +969,7 @@ function primerosPasos() {
   const leccion = (tit, txt, boton, accion) => el("div", { class: "lecc" }, el("b", {}, tit), el("div", { html: txt }),
     boton ? el("div", { style: "margin-top:8px" }, el("button", { class: "btn peq primario", onclick: () => { cerrar(); accion(); } }, boton)) : null);
   dialogo(el("h3", {}, "Primeros pasos"),
-    el("p", { class: "suave", style: "margin-top:0" }, "Cinco lecciones de un par de minutos. No hace falta saber música: todo se puede deshacer con ↶."),
+    el("p", { class: "suave", style: "margin-top:0", html: 'Cinco lecciones de un par de minutos. No hace falta saber música: todo se puede deshacer con ↶. Para todo lo demás, la <a href="guia-componer.html" target="_blank" rel="noopener">guía de Componer</a>.' }),
     leccion("1. Tu primera melodía", "Cada voz del chip toca una nota cada vez. Elige una voz arriba, pulsa en la rejilla para poner notas (cada fila es un instante; las columnas más marcadas son los tiempos) y dale a <b>▶ Sección</b>. Las filas oscuras son notas que no pegan con la escala elegida.", "Empezar en una Game Boy", () => { abrir(nuevaCancion("gb"), "Pon unas notas en «Pulso 1» y dale a «▶ Sección»."); }),
     leccion("2. Tu primer ritmo", "En modo <b>Batería</b> cada fila es un golpe: bombo, caja, charles… Un ritmo básico: bombo en las filas 1 y 9, caja en la 5 y la 13, y charles en todas las impares.", "Ponerme ese ritmo", () => {
       abrir(nuevaCancion("gb"), "Este es el ritmo de la lección: cámbialo a tu gusto.");
@@ -1211,9 +1192,12 @@ function alMidi(ev) {
 const dentro = new URLSearchParams(location.search).has("dentro") && window.top !== window.self;
 if (dentro) {
   document.body.classList.add("dentro");
-  $("header a[href='ayuda.html#componer']").target = "_top";
+  $("header a[href='guia-componer.html']").target = "_top";
   addEventListener("message", (e) => {
-    if (e.origin !== location.origin || !e.data || e.data.t !== "parar") return;
+    if (e.origin !== location.origin || !e.data) return;
+    // «Editar» desde el reproductor: abre esa canción.
+    if (e.data.t === "abrir") { const c = todas()[e.data.id]; if (c && (!C || c.id !== C.id)) abrir(c, `«${c.titulo || "Sin título"}» abierta.`); return; }
+    if (e.data.t !== "parar") return;
     if (pos.tocando) parar();
     for (const k of [...teclasPulsadas.keys()]) levantar(k);
     if (ctx && ctx.state === "running") ctx.suspend();
@@ -1230,6 +1214,8 @@ async function arrancar() {
     catch (e) { msg = "El enlace no contiene una canción válida."; }
     history.replaceState(null, "", location.pathname + location.search);
   }
+  const pedida = new URLSearchParams(location.search).get("abrir");
+  if (!c && pedida && todas()[pedida]) c = todas()[pedida];
   if (!c) { const t = todas(), id = localStorage.getItem(ACTUAL); c = t[id] || Object.values(t).sort((a, z) => (z.cambiada || 0) - (a.cambiada || 0))[0]; }
   if (!c) { c = PLANTILLAS[0].crear(); msg = "Te dejamos una plantilla para empezar: pulsa «▶ Canción» para oírla, o «Primeros pasos»."; }
   C = migrar(c); if (!C.porVoz) C.porVoz = [];

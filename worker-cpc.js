@@ -46,8 +46,15 @@ async function atender(msg) {
       modelos: [], md5: null, canales: 2, rate, motor: "ayumi", formato: "CPC" });
   } else if (msg.t === "render") {
     if (msg.gen !== gen) return;
-    const t0 = performance.now(), pcm = generar(msg.frames);
-    postMessage({ t: "pcm", gen, pcm, regs: registros(), ms: performance.now() - t0 }, [pcm.buffer]);
+    // Fotograma a fotograma, con los registros de cada uno (para «¿Cómo está hecho?»).
+    const t0 = performance.now(), paso = Math.max(1, Math.round(rate / 50)), trozos = [], regsF = [];
+    let hechos = 0;
+    while (hechos < msg.frames) {
+      const t = generar(Math.min(paso, msg.frames - hechos)); if (!t.length) break;
+      trozos.push(t); hechos += t.length / 2; regsF.push(registros());
+    }
+    const pcm = new Int16Array(hechos * 2); let o = 0; for (const t of trozos) { pcm.set(t, o); o += t.length; }
+    postMessage({ t: "pcm", gen, pcm, regs: regsF[regsF.length - 1] || registros(), regsF, ms: performance.now() - t0 }, [pcm.buffer]);
   } else if (msg.t === "seek") {
     gen = msg.gen;
     if (msg.silencios) silencios = msg.silencios;

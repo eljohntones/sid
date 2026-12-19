@@ -55,10 +55,21 @@ async function atender(msg) {
   } else if (msg.t === "render") {
     if (msg.gen !== gen || !engine) return;
     const t0 = performance.now();
-    const pcm = await engine.renderFrames(msg.frames);
-    if (msg.gen !== gen) return;
-    let regs = null; try { regs = engine.getSidStatus(0); } catch (e) {}
-    postMessage({ t: "pcm", gen, pcm, regs, ms: performance.now() - t0 }, [pcm.buffer]);
+    // Se genera fotograma a fotograma (1/50 s) para guardar los registros de cada uno:
+    // con ellos, «¿Cómo está hecho?» reconoce arpegios, vibratos o batería.
+    const paso = Math.max(1, Math.round(rate / 50)), trozos = [], regsF = [];
+    let hechos = 0;
+    while (hechos < msg.frames) {
+      const n = Math.min(paso, msg.frames - hechos);
+      const t = await engine.renderFrames(n);
+      if (msg.gen !== gen) return;
+      trozos.push(t); hechos += t.length / 2;
+      try { regsF.push(Array.from(engine.getSidStatus(0)).slice(0, 25)); } catch (e) {}
+      if (!t.length) break;
+    }
+    const pcm = new Int16Array(trozos.reduce((a, t) => a + t.length, 0)); let o = 0; for (const t of trozos) { pcm.set(t, o); o += t.length; }
+    const regs = regsF.length ? regsF[regsF.length - 1] : null;
+    postMessage({ t: "pcm", gen, pcm, regs, regsF, ms: performance.now() - t0 }, [pcm.buffer]);
   } else if (msg.t === "seek") {
     gen = msg.gen;
     if (msg.silencios) silencios = msg.silencios;
