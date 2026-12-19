@@ -1,0 +1,38 @@
+# Compila el motor de sonido del tracker («Componer»: tools/tracker) a WebAssembly: vendor/tracker/motor.js y motor.wasm.
+name: Motor del tracker
+on:
+  push:
+    paths: [tools/tracker/**, tools/cpc/ayumi.c, tools/cpc/ayumi.h, .github/workflows/tracker-motor.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: tracker-motor-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+      - name: Compilar
+        run: |
+          mkdir -p vendor/tracker
+          T=tools/tracker
+          em++ -O3 -std=c++17 -I$T -I$T/residfp -I$T/gme \
+            $T/motor.cpp $T/residfp/*.cpp $T/residfp/resample/SincResampler.cpp $T/gme/*.cpp \
+            -x c tools/cpc/ayumi.c -x none \
+            -o vendor/tracker/motor.js \
+            -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
+            -sEXPORTED_FUNCTIONS=_motor_configurar,_motor_reg,_motor_generar,_motor_osciloscopio,_motor_voces,_malloc,_free \
+            -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16
+          cp $T/residfp/COPYING vendor/tracker/LICENSE-residfp
+          cp $T/gme/LICENSE vendor/tracker/LICENSE-gme
+          cp tools/cpc/LICENSE-ayumi vendor/tracker/
+          ls -la vendor/tracker
+      - name: Guardar en la rama
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add vendor/tracker
+          git commit -m "Motor del tracker compilado" || echo "Sin cambios"
+          git push
