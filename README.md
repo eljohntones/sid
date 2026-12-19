@@ -13,6 +13,15 @@ El botón **CPC** de la cabecera cambia a la música del Amstrad CPC, con las mi
 - **Fichas:** carátulas, pantallas y capturas de [libretro-thumbnails/Amstrad_-_CPC](https://github.com/libretro-thumbnails/Amstrad_-_CPC) y datos de Wikipedia y Wikidata.
 - El catálogo (`cpc/catalogo.json`, `cpc/portadas.json`) lo crea `tools/indice-cpc.py`; cómo rehacerlo está en `tools/cpc/README.md`.
 
+## Componer
+
+El botón **♫** abre `componer.html`, el modo guiado de un tracker de chipmusic: rejilla de notas, instrumentos de fábrica, efectos con nombre, escalas, plantillas por estilo y lecciones. Compone para el Commodore 64 (SID 6581/8580), el chip AY/YM (Amstrad CPC, ZX Spectrum 128, Atari ST) y la Game Boy.
+
+- **Motor** (`tools/tracker`, compilado a WebAssembly en `vendor/tracker` por el flujo «Motor del tracker»): [reSIDfp](https://github.com/libsidplayfp/libresidfp), [ayumi](https://github.com/true-grue/ayumi) y la APU de la Game Boy de [game-music-emu](https://github.com/libgme/game-music-emu), a los que se les escriben registros uno a uno.
+- **Secuenciador** (`tracker/secuenciador.js`): en cada fotograma convierte notas, instrumentos (tablas de onda, volumen, tono, pulso y filtro) y efectos (vibrato, deslizar, arpegio, reinicio duro del SID) en escrituras de registros, como el programa de música de la máquina.
+- **Audio** (`worker-tracker.js` y `tracker/salida.js`): el worker genera trozos de 512 muestras que pide un AudioWorklet, para que las notas tocadas a mano suenen enseguida.
+- Las canciones se guardan en el navegador (`componer:canciones`) y, con cuenta, en Firestore (`users/{uid}/sid/canciones`). Se comparten con un enlace que lleva la canción comprimida y se exportan a WAV o a un archivo `.componer.json`.
+
 ## Qué hace
 
 La guía para quien empieza está en la propia app (botón **?** de la cabecera, `ayuda.html`).
@@ -51,4 +60,4 @@ La guía para quien empieza está en la propia app (botón **?** de la cabecera,
 
 ## Licencia
 
-GPL v2 (ver `LICENSE`), la misma que libsidplayfp. El motor está en `vendor/libsidplayfp/` con sus avisos de licencia. Los temas de la HVSC tienen los derechos de sus autores; esta app no los aloja, los pide a la web oficial de la colección.
+GPL v2 (ver `LICENSE`), la misma que libsidplayfp. El motor está en `vendor/libsidplayfp/` con sus avisos de licencia; el de Componer, en `vendor/tracker/` con los de reSIDfp (GPL v2+), game-music-emu (LGPL 2.1+) y ayumi (MIT). Los temas de la HVSC tienen los derechos de sus autores; esta app no los aloja, los pide a la web oficial de la colección.

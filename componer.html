@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Componer · Reproductor SID</title>
+<meta name="theme-color" content="#17153a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root {
+  --fondo: #17153a; --panel: #221f52; --panel2: #2b2766; --linea: #3a3678; --texto: #ecebff; --suave: #a9a6dc;
+  --acento: #8f86ff; --vivo: #b6f2ff; --estrella: #ffd166; --rojo: #ff7a90;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+body.ay { --acento: #ffe14d; }
+body.gb { --acento: #9bd35a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--fondo); color: var(--texto); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; overscroll-behavior: none; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+select, input[type=text], input[type=number] { background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; padding: 5px 8px; }
+a { color: var(--vivo); }
+.btn { background: var(--panel); border: 1px solid var(--linea); border-radius: 10px; padding: 6px 12px; white-space: nowrap; }
+.btn:hover { border-color: var(--acento); }
+.btn.on, .btn.primario { background: var(--acento); border-color: var(--acento); color: #14122e; font-weight: 600; }
+.btn.peq { padding: 3px 9px; font-size: 13px; border-radius: 8px; }
+.icono { background: none; border: 1px solid var(--linea); border-radius: 10px; height: 38px; min-width: 38px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; color: var(--texto); text-decoration: none; }
+.icono:hover { border-color: var(--acento); }
+.suave { color: var(--suave); }
+header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; border-bottom: 1px solid var(--linea); }
+header h1 { margin: 0; font: 700 20px/1 var(--mono); white-space: nowrap; }
+header h1 span { color: var(--acento); }
+#titulo { flex: 1 1 160px; min-width: 120px; font-weight: 600; background: none; border: 1px solid transparent; }
+#titulo:hover, #titulo:focus { border-color: var(--linea); background: var(--panel); outline: none; }
+#maquina { border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+#transporte { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--linea); }
+#transporte .sep { width: 1px; align-self: stretch; background: var(--linea); margin: 0 4px; }
+#tocar { min-width: 92px; }
+#explica { padding: 6px 14px; font-size: 13px; color: var(--suave); border-bottom: 1px solid var(--linea); }
+#explica b { color: var(--texto); }
+label.chk { display: inline-flex; gap: 5px; align-items: center; font-size: 14px; white-space: nowrap; }
+#secciones { display: flex; gap: 6px; align-items: center; padding: 8px 14px; overflow-x: auto; border-bottom: 1px solid var(--linea); }
+#secciones .tit { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); margin-right: 4px; }
+.sec { position: relative; min-width: 46px; height: 36px; border-radius: 8px; border: 1px solid var(--linea); background: var(--panel); font: 700 15px var(--mono); }
+.sec.on { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
+.sec.sonando::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; background: var(--vivo); }
+.sec.bucle::before { content: "↻"; position: absolute; top: -9px; left: -4px; font-size: 12px; color: var(--estrella); }
+#area { flex: 1; display: flex; min-height: 0; }
+#central { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#voces { display: flex; gap: 6px; padding: 8px 14px 0; overflow-x: auto; }
+.voz { flex: 1 1 0; min-width: 150px; border: 1px solid var(--linea); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--fondo); padding: 6px 8px; display: grid; grid-template-columns: 1fr auto auto; gap: 2px 6px; align-items: center; text-align: left; }
+.voz.on { background: var(--panel); border-color: var(--acento); }
+.voz b { font-size: 14px; }
+.voz .muda { background: none; border: 1px solid var(--linea); border-radius: 6px; font-size: 12px; padding: 1px 6px; }
+.voz .muda.on { background: var(--rojo); border-color: var(--rojo); color: #14122e; }
+.voz .modo { background: none; border: 1px solid var(--linea); border-radius: 6px; font-size: 12px; padding: 1px 6px; color: var(--suave); }
+.voz small { grid-column: 1 / -1; color: var(--suave); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voz canvas { grid-column: 1 / -1; width: 100%; height: 26px; display: none; }
+body.osc .voz canvas { display: block; }
+#mapa { margin: 0 14px; border: 1px solid var(--linea); border-bottom: 0; background: var(--panel); }
+#mapa canvas { display: block; width: 100%; height: 54px; cursor: pointer; }
+#rollo { position: relative; flex: 1; min-height: 240px; margin: 0 14px; border: 1px solid var(--linea); overflow: auto; background: #120f30; }
+#rollo-in { position: relative; display: grid; grid-template-columns: max-content max-content; grid-template-rows: max-content max-content; justify-content: start; width: max-content; }
+#regla { position: sticky; top: 0; z-index: 3; grid-column: 2; grid-row: 1; display: block; }
+#esquina { position: sticky; top: 0; left: 0; z-index: 4; grid-column: 1; grid-row: 1; background: var(--panel); border-right: 1px solid var(--linea); border-bottom: 1px solid var(--linea); font-size: 11px; color: var(--suave); display: flex; align-items: center; justify-content: center; }
+#teclas { position: sticky; left: 0; z-index: 2; grid-column: 1; grid-row: 2; display: block; cursor: pointer; }
+#rejilla { grid-column: 2; grid-row: 2; display: block; cursor: crosshair; touch-action: none; }
+#nota-panel { margin: 0 14px 0; padding: 8px 10px; border: 1px solid var(--linea); border-top: 0; background: var(--panel); display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; font-size: 14px; min-height: 48px; }
+#nota-panel .grupo { display: inline-flex; gap: 6px; align-items: center; }
+#nota-panel b { font-family: var(--mono); }
+#piano-barra { display: flex; align-items: center; gap: 8px; padding: 8px 14px 4px; flex-wrap: wrap; }
+#piano { display: flex; height: 70px; margin: 0 14px 10px; position: relative; user-select: none; touch-action: none; }
+#piano .bl { flex: 1; border: 1px solid #0c0a24; background: #ecebff; border-radius: 0 0 6px 6px; position: relative; color: #14122e; font-size: 10px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 3px; }
+#piano .ne { position: absolute; top: 0; height: 60%; background: #14122e; border-radius: 0 0 4px 4px; z-index: 1; border: 1px solid #000; }
+#piano .bl.fuera { background: #a9a6c8; }
+#piano .on { background: var(--acento) !important; }
+#lateral { width: 300px; flex: none; border-left: 1px solid var(--linea); overflow-y: auto; padding: 10px 12px; }
+#lateral h2 { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); margin: 14px 0 6px; }
+#lateral h2:first-child { margin-top: 0; }
+.inst { display: grid; grid-template-columns: 14px 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; }
+.inst:hover { background: var(--panel); }
+.inst.on { background: var(--panel); border-color: var(--acento); }
+.inst i { width: 12px; height: 12px; border-radius: 3px; }
+.inst small { grid-column: 2 / -1; color: var(--suave); font-size: 12px; display: none; }
+.inst.on small { display: block; }
+.inst .oir { background: none; border: 1px solid var(--linea); border-radius: 6px; padding: 0 7px; font-size: 12px; }
+#escala-caja { display: flex; gap: 6px; flex-wrap: wrap; }
+dialog { background: var(--panel); color: var(--texto); border: 1px solid var(--linea); border-radius: 14px; padding: 18px; max-width: min(560px, 94vw); width: 100%; }
+dialog::backdrop { background: rgba(8, 6, 26, .7); }
+dialog h3 { margin: 0 0 10px; }
+dialog .pie { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+.lista-d { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow-y: auto; }
+.lista-d .it { border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+.lista-d .it small { color: var(--suave); grid-column: 1; }
+.lista-d .it .acc { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ctl { display: grid; grid-template-columns: 150px 1fr 44px; gap: 6px 10px; align-items: center; margin: 6px 0; font-size: 14px; }
+.ctl output { font-family: var(--mono); text-align: right; }
+#dibujo { width: 100%; height: 120px; background: #120f30; border: 1px solid var(--linea); border-radius: 8px; touch-action: none; cursor: crosshair; display: block; }
+.lecc { border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; margin: 6px 0; }
+.lecc > b { display: block; margin-bottom: 4px; }
+#aviso { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--acento); border-radius: 10px; padding: 10px 16px; z-index: 50; max-width: 92vw; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+#progreso { width: 100%; }
+@media (max-width: 900px) {
+  #area { flex-direction: column; }
+  #lateral { width: auto; border-left: 0; border-top: 1px solid var(--linea); max-height: none; overflow: visible; }
+  #rollo { min-height: 300px; flex: none; height: 46vh; }
+  body { height: auto; min-height: 100%; }
+  html, body { height: auto; }
+  .voz { min-width: 118px; }
+  .ctl { grid-template-columns: 110px 1fr 40px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <a class="icono" href="./" title="Volver al reproductor" aria-label="Volver al reproductor">←</a>
+  <h1><span>▚</span> Componer</h1>
+  <input id="titulo" type="text" value="Sin título" aria-label="Título de la canción" spellcheck="false">
+  <button class="btn" id="maquina" title="Máquina para la que compones">Commodore 64</button>
+  <button class="icono" id="b-nueva" title="Canción nueva">Nueva</button>
+  <button class="icono" id="b-plantillas" title="Plantillas por estilo">Plantillas</button>
+  <button class="icono" id="b-mis" title="Mis canciones">Mis canciones</button>
+  <button class="icono" id="b-mas" title="Exportar, compartir y abrir">⋯</button>
+  <button class="icono" id="b-pasos" title="Primeros pasos">Primeros pasos</button>
+  <a class="icono" href="ayuda.html#componer" title="Guía: para qué sirve cada cosa" aria-label="Guía">?</a>
+</header>
+<div id="transporte">
+  <button class="btn primario" id="tocar" title="Tocar la canción (barra espaciadora)">▶ Canción</button>
+  <button class="btn" id="tocar-bloque" title="Tocar en bucle la sección que estás editando">▶ Sección</button>
+  <button class="btn" id="parar" title="Parar">■</button>
+  <span class="sep"></span>
+  <label class="chk" title="Fotogramas por fila: cuantos menos, más rápido">Velocidad <select id="velocidad"></select></label>
+  <label class="chk" title="Alterna filas largas y cortas, como un ritmo con swing"><input type="checkbox" id="swing"> Swing</label>
+  <label class="chk" title="Filas de cada sección">Filas <select id="filas"><option>16</option><option>32</option><option>64</option></select></label>
+  <span class="sep"></span>
+  <button class="btn" id="deshacer" title="Deshacer (Ctrl+Z)">↶</button>
+  <button class="btn" id="rehacer" title="Rehacer (Ctrl+Y)">↷</button>
+  <label class="chk" title="Ver la forma de onda de cada voz mientras suena"><input type="checkbox" id="osc"> Osciloscopio</label>
+  <label class="chk" title="Mientras suena, la vista sigue a la sección que se está tocando"><input type="checkbox" id="seguir" checked> Seguir</label>
+  <span id="estado" class="suave" style="margin-left:auto;font-size:13px"></span>
+</div>
+<div id="explica"></div>
+<div id="secciones"></div>
+<div id="area">
+  <div id="central">
+    <div id="voces"></div>
+    <div id="mapa"><canvas id="mapa-c" height="54"></canvas></div>
+    <div id="rollo"><div id="rollo-in">
+      <div id="esquina">fila</div>
+      <canvas id="regla"></canvas>
+      <canvas id="teclas"></canvas>
+      <canvas id="rejilla"></canvas>
+    </div></div>
+    <div id="nota-panel"></div>
+    <div id="piano-barra">
+      <button class="btn peq" id="oct-menos" title="Una octava más grave">− octava</button>
+      <b id="oct-txt" style="font-family:var(--mono)">Octava 4</b>
+      <button class="btn peq" id="oct-mas" title="Una octava más aguda">+ octava</button>
+      <label class="chk" title="Las notas que toques se escriben en la canción, una detrás de otra"><input type="checkbox" id="grabar"> Escribir al tocar</label>
+      <label class="chk">Duración <select id="largo"><option value="1">1 fila</option><option value="2" selected>2 filas</option><option value="4">4 filas</option><option value="8">8 filas</option><option value="16">16 filas</option></select></label>
+      <span class="suave" style="font-size:12px">Teclado del ordenador: Z S X D C V… y Q 2 W 3 E R…</span>
+    </div>
+    <div id="piano"></div>
+  </div>
+  <aside id="lateral">
+    <h2>Instrumentos</h2>
+    <div id="insts"></div>
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+      <button class="btn peq" id="inst-ajustar">Ajustar el sonido</button>
+      <button class="btn peq" id="inst-copiar">Hacer una copia</button>
+    </div>
+    <h2>Escala</h2>
+    <div id="escala-caja">
+      <select id="tonica" aria-label="Tónica"></select>
+      <select id="tipo-escala" aria-label="Tipo de escala"></select>
+    </div>
+    <p class="suave" style="font-size:12px;margin:6px 0 0">Las notas fuera de la escala se ven más oscuras. Elige «cromática» para verlas todas igual.</p>
+    <h2>Sección</h2>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn peq" id="sec-repetir" title="Añade otra vez esta sección al final">Repetir</button>
+      <button class="btn peq" id="sec-copia" title="Añade una copia que puedes cambiar sin tocar la original">Copia nueva</button>
+      <button class="btn peq" id="sec-nueva" title="Añade una sección vacía">Vacía</button>
+      <button class="btn peq" id="sec-izq" title="Mover a la izquierda">←</button>
+      <button class="btn peq" id="sec-der" title="Mover a la derecha">→</button>
+      <button class="btn peq" id="sec-bucle" title="Al acabar, la canción vuelve aquí">Volver aquí</button>
+      <button class="btn peq" id="sec-quitar" title="Quitar de la canción">Quitar</button>
+      <button class="btn peq" id="sec-limpiar" title="Borra las notas de la voz elegida en esta sección">Borrar voz</button>
+    </div>
+    <h2>Guardado</h2>
+    <p id="guardado" class="suave" style="font-size:13px;margin:0"></p>
+  </aside>
+</div>
+
+<dialog id="dlg"><div id="dlg-in"></div></dialog>
+<div id="aviso" hidden></div>
+<script type="module" src="componer.js"></script>
+</body>
+</html>
