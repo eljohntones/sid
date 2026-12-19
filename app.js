@@ -47,18 +47,22 @@ function nombrePersona(n) {
 function carpetaMusico(p) { const s = p.split("/"); return s[1] === "MUSICIANS" && s.length > 4 ? "/" + s.slice(1, 4).join("/") + "/" : ""; }
 function autorDe(p) {
   if (p.startsWith("local:")) return "Archivo de tu dispositivo";
+  if (esCpc(p) || esGrab(p)) { const e = cpcPor.get(p); return e ? e.musica || e.editora || "Amstrad CPC" : "Amstrad CPC"; }
   const s = p.split("/");
   if (s[1] === "MUSICIANS") return nombrePersona(s[3] || "");
   return ({ GAMES: "Juegos", DEMOS: "Demos" }[s[1]] || s[1]) + (s.length > 3 ? " · " + s.slice(2, -1).join(" / ").replace(/_/g, " ") : "");
 }
-function tituloDe(p) { return p.split("/").pop().replace(/^local:/, "").replace(/\.sid$/i, "").replace(/_/g, " "); }
+function tituloDe(p) {
+  if (esCpc(p) || esGrab(p)) { const e = cpcPor.get(p); return e ? e.titulo : p.slice(4).split("/").pop().replace(/\.(bin|reg\.gz)$/i, ""); }
+  return p.split("/").pop().replace(/^local:/, "").replace(/\.sid$/i, "").replace(/_/g, " "); }
 function duracion(p, song, md5) {
+  if (esCpc(p)) { const e = cpcPor.get(p), x = e && e.temas[(song || 1) - 1]; return x ? x[1] / 10 : null; }
   let i = porRuta.get(p); if (i == null && md5) i = porMd5.get(md5); if (i == null) return null;
   const t = lens[i].split(" ")[song - 1]; if (!t) return null;
   const m = /^(\d+):(\d+)(?:\.(\d+))?/.exec(t); if (!m) return null;
   return +m[1] * 60 + +m[2] + (m[3] ? +("0." + m[3]) : 0);
 }
-function subtemas(p) { const i = porRuta.get(p); return i == null ? 0 : lens[i].split(" ").length; }
+function subtemas(p) { if (esCpc(p) || esGrab(p)) { const e = cpcPor.get(p); return e ? e.temas.length : 0; } const i = porRuta.get(p); return i == null ? 0 : lens[i].split(" ").length; }
 function esCorto(p, s) { if (!ajustes.corto) return false; const d = duracion(p, s || 1); return d != null && d < ajustes.corto; }
 
 function procesar(txt) {
@@ -100,7 +104,7 @@ async function cargarCatalogo() {
   }
 }
 function listo() {
-  $("estado").textContent = paths.length.toLocaleString("es-ES") + " temas de la HVSC";
+  estadoMaquina();
   $("aviso").hidden = true;
   pintar(); abrirCompartido();
 }
@@ -331,6 +335,7 @@ function pintarFicha() {
   $("ficha").hidden = !(hay && ancho);
   $("r-portada").hidden = true;
   if (!hay) return;
+  if (esCpc(actual.p)) return pintarFichaCpc(ancho);
   const p = actual.p, cab = cabeceras.get(p) || leerCabecera(actual.bytes) || {}, t = actual.info && actual.info.textos || [];
   const demo = p.startsWith("/DEMOS/");
   if (!demo && actual.bytes && (!fichaDe || fichaDe.p !== p)) pedirFicha(p, cab);
@@ -360,11 +365,15 @@ function pintarFicha() {
     ${com ? `<p class="nota">${esc(com)}</p>` : ""}
     <p class="fuente">${f ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">Ver en Wikipedia ↗</a>` : demo ? "Tema de una demo." : fd.error ? "No se ha podido consultar Wikipedia." : fd.cargando ? "Buscando el año y la compañía…" : po ? "" : "No he encontrado este juego."}</p>
     ${enlacesTema(p, titulo)}`;
+  mostrarFicha(html, img, ancho);
+}
+// En pantalla ancha, al lado; en el móvil, la carátula pequeña abre la ficha en una ventana.
+function mostrarFicha(html, img, ancho) {
   if (ancho) document.body.style.setProperty("--alto-rep", $("reproductor").offsetHeight + "px");
   if (ancho) { if ($("ficha").dataset.html !== html) { $("ficha").innerHTML = html; $("ficha").dataset.html = html; } }
   else {
     if (img) { $("r-portada").hidden = false; if ($("r-portada").src !== img) $("r-portada").src = img; }
-    if ($("dlg-ficha").open && $("dlg-cuerpo").dataset.html !== html) { $("dlg-cuerpo").innerHTML = html; $("dlg-cuerpo").dataset.html = html; }
+    if ($("dlg-ficha").open && !$("dlg-cuerpo").dataset.grab && $("dlg-cuerpo").dataset.html !== html) { $("dlg-cuerpo").innerHTML = html; $("dlg-cuerpo").dataset.html = html; }
     $("dlg-cuerpo").dataset.pendiente = html;
   }
 }
@@ -417,10 +426,224 @@ function pintarMusico(dir, temas) {
   if (ajustes.ficha && !portadas) cargarPortadas();
 }
 
+// ---------- Amstrad CPC ----------
+// Músicas de CPCMix (se tocan en directo desde su repositorio de GitHub), YM de
+// Genesis8bit que CPCMix no tiene (cpc/ym) y, para el resto de juegos, enlaces a las
+// grabaciones MP3 de KHInsider. Rutas: «cpc:<id>» (emulado) y «khi:<n>» (grabación).
+// Los datos de cada juego se guardan en «cabeceras», como los de los SID, para que
+// año, editora, radio y listas funcionen igual en las dos máquinas.
+let maquina = leer("maquina", "c64") === "cpc" ? "cpc" : "c64", carpetaCpc = "cpc/";
+let cpcCat = null, cpcP = null, portadasCpc = null, portadasCpcP = null;
+const cpcPor = new Map();
+const esCpc = (p) => String(p).startsWith("cpc:"), esGrab = (p) => String(p).startsWith("khi:");
+const LIBRETRO_CPC = "https://raw.githubusercontent.com/libretro-thumbnails/Amstrad_-_CPC/master/";
+// La misma clave que tools/indice-cpc.py: sin acentos, signos ni artículos.
+const claveCpc = (s) => norm(String(s || "").replace(/&/g, " and ").replace(/'/g, "")).replace(/[^a-z0-9]+/g, " ").trim()
+  .replace(/^(the|la|el|los|las|le|les|l) |\s(the|la|el|los|las|le|les|l)$/g, "").trim().split(" ").map((w) => ROMANOS[w] || w).join(" ");
+const esDemoCpc = (e) => /starkos|module|st-128|soundtrakker|fanzine|megademo|\bdemo|\bintro\b|music ?dis[ck]|\bmag\b/i.test(e.titulo + " " + e.extra) || +e.anyo >= 1996;
+function cargarCpc() {
+  if (!cpcP) cpcP = fetch("cpc/catalogo.json").then((r) => { if (!r.ok) throw new Error("el servidor respondió " + r.status); return r.json(); }).then((j) => {
+    const emu = j.emulados.map(([id, titulo, anyo, editora, musica, extra, temas, khi, sub]) => ({ p: "cpc:" + id, id, titulo, anyo, editora, musica, extra, temas, khi, sub }));
+    const grab = j.grabaciones.map(([titulo, anyo, editora, musica, extra, khi], i) => ({ p: "khi:" + i, titulo, anyo, editora, musica, extra, khi, temas: [], sub: "" }));
+    for (const e of emu.concat(grab)) {
+      e.clave = norm([e.titulo, e.sub, e.editora, e.musica, e.anyo, e.extra].join(" "));
+      cpcPor.set(e.p, e);
+      cabeceras.set(e.p, { titulo: e.titulo, autor: e.musica, publicado: [e.anyo, e.editora].filter(Boolean).join(" ") });
+    }
+    cpcCat = { emu, grab, pistas: j.pistas, base: j.cpcmix, khi: j.khinsider, temas: emu.reduce((n, e) => n + e.temas.length, 0) };
+    estadoMaquina();
+    if (maquina === "cpc") pintar();
+    if (actual && esCpc(actual.p)) pintarReproductor();
+    abrirCompartido();
+  }).catch((e) => { cpcP = null; if (maquina === "cpc") { $("estado").textContent = ""; avisar("No se ha podido cargar el catálogo del Amstrad (" + (e.message || e) + ")."); } });
+  return cpcP;
+}
+function portadaCpc(e) {
+  if (!portadasCpc) {
+    if (!portadasCpcP) portadasCpcP = fetch("cpc/portadas.json").then((r) => r.json()).then((j) => { portadasCpc = j.juegos; pintarFicha(); }).catch(() => { portadasCpcP = null; });
+    return null;
+  }
+  const t = e.titulo || "";
+  for (const c of [t, t.split(" - ")[0], t.replace(/\s+(part|parte)\s*\d+$/i, "")]) {
+    const x = portadasCpc[claveCpc(c).replace(/ /g, "")];
+    if (x && (x[0] || x[1] || x[2])) return {
+      caja: x[0] ? LIBRETRO_CPC + "Named_Boxarts/" + encodeURIComponent(x[0]) + ".png" : "",
+      titulo: x[1] ? LIBRETRO_CPC + "Named_Titles/" + encodeURIComponent(x[1]) + ".png" : "",
+      captura: x[2] ? LIBRETRO_CPC + "Named_Snaps/" + encodeURIComponent(x[2]) + ".png" : ""
+    };
+  }
+  return null;
+}
+function htmlFichaCpc(e, f, fd) {
+  const po = portadaCpc(e), img = po ? (po.caja || po.titulo || po.captura) : "";
+  const pie = po ? (po.caja ? "Carátula de la versión de Amstrad CPC" : po.titulo ? "Pantalla de título en el Amstrad CPC" : "Captura del juego en el Amstrad CPC") : "";
+  const segunda = po && po.caja ? po.titulo || po.captura : "";
+  const dato = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : "";
+  const grab = esGrab(e.p), pistas = (e.khi || []).map((i) => cpcCat.pistas[i]);
+  const parte = (x) => x ? "parte " + x.replace("-", " de ") : "";
+  return `
+    ${img ? `<figure class="portada"><img src="${esc(img)}" alt="${esc(pie)}" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('vacia');this.remove()"><figcaption>${esc(pie)}</figcaption></figure>` : grab ? "" : `<div class="portada vacia">▚</div>`}
+    ${segunda ? `<img class="pantalla" src="${esc(segunda)}" alt="Pantalla del juego en el Amstrad CPC" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}
+    <h3>${esc(f ? sinParentesis(f.titulo) : e.titulo)}</h3>
+    ${e.sub ? `<p class="desc">${esc(e.sub)}</p>` : ""}
+    ${f && f.desc ? `<p class="desc">${esc(f.desc)}</p>` : ""}
+    <dl>
+      ${dato("Año", e.anyo || (f && f.anyo))}
+      ${dato("Editora", e.editora || (f && f.editora))}
+      ${dato("Desarrollo", f && f.desarrollo)}
+      ${e.musica ? `<dt>Música</dt><dd><a href="#" data-cpc-musico="${esc(e.musica)}">${esc(e.musica)}</a></dd>` : ""}
+      ${dato("Etiqueta", e.extra)}
+      ${dato("Temas", e.temas.length > 1 ? String(e.temas.length) : "")}
+    </dl>
+    ${grab ? `<p class="nota">Este juego no está en la colección emulada. Puedes escuchar su grabación en MP3 en KHInsider: se abre en su web, fuera de la app.</p>` : ""}
+    ${pistas.length ? `<ul class="pistas">${pistas.map(([u, d, x]) => `<li><a href="${esc(cpcCat.khi + u)}" target="_blank" rel="noopener">${grab ? "Escuchar" : "Grabación MP3"}${x ? " · " + parte(x) : ""} · ${esc(d)} ↗</a></li>`).join("")}</ul>` : ""}
+    <p class="fuente">${f ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">Ver en Wikipedia ↗</a>` : fd.cargando ? "Buscando el juego en Wikipedia…" : fd.error ? "No se ha podido consultar Wikipedia." : ""}</p>
+    <p class="fuente">${grab ? "Grabaciones del álbum «The Complete Amstrad Tunes» de KHInsider." : e.id.startsWith("ym/") ? "Música emulada a partir de la colección YM de CPCMuseum (Genesis8bit)." : `Música emulada del programa original, recopilado en <a href="https://github.com/cpcepower/CPCMix" target="_blank" rel="noopener">CPCMix, de Megachur ↗</a>`}</p>`;
+}
+// Ficha de un juego que solo está en grabación: se abre en una ventana dentro de la app.
+async function abrirGrabacion(e) {
+  if (!e) return;
+  const c = $("dlg-cuerpo");
+  const poner = (f, fd) => { c.innerHTML = htmlFichaCpc(e, f, fd || {}); c.dataset.html = c.innerHTML; c.dataset.grab = e.p; };
+  const k = claveJuego(e.titulo) + "|" + (e.anyo || ""), g = fichas[k];
+  poner(g && g.f, g || esDemoCpc(e) ? {} : { cargando: true });
+  if (!$("dlg-ficha").open) $("dlg-ficha").showModal();
+  if (g || esDemoCpc(e) || !ajustes.ficha) return;
+  let f = null;
+  try { f = await buscarJuego(e.titulo, +e.anyo || 0); fichas[k] = { t: Date.now(), f }; guardar("fichas2", fichas); }
+  catch (err) { if ($("dlg-ficha").open && c.dataset.grab === e.p) poner(null, { error: true }); return; }
+  if ($("dlg-ficha").open && c.dataset.grab === e.p) poner(f, {});
+}
+function filaGrab(it, i) {
+  const e = cpcPor.get(it.p) || { titulo: "", khi: [] }, n = (e.khi || []).length;
+  return `<li class="tema grab" data-i="${i}"><span class="mp3" aria-hidden="true">MP3</span>
+    <div class="txt" data-grab="${i}"><b>${esc(e.titulo)}</b><small>${esc([e.anyo, e.editora, e.musica].filter(Boolean).join(" · "))}${n > 1 ? " · " + n + " grabaciones" : ""}</small></div>
+    <button class="grabacion" data-grab="${i}" title="Grabación MP3 en KHInsider: se abre en su web">Grabación ↗</button></li>`;
+}
+function estadoMaquina() {
+  const cpc = maquina === "cpc";
+  document.body.classList.toggle("cpc", cpc);
+  $("titulo-maquina").textContent = cpc ? "CPC" : "SID";
+  $("cpc").setAttribute("aria-pressed", String(cpc));
+  $("cpc").title = cpc ? "Volver a la música del Commodore 64" : "Música del Amstrad CPC";
+  $("azar").title = cpc ? "Un tema al azar del Amstrad" : "Un tema al azar de toda la colección";
+  document.querySelector('#modos button[data-m="original"]').textContent = cpc ? "Solo emulados" : "Versiones";
+  $("q").placeholder = cpc ? "Busca en el Amstrad…" : "Busca…";
+  $("guia").href = cpc ? "ayuda.html#amstrad" : "ayuda.html";
+  $("radio-musico").placeholder = cpc ? "Por ejemplo: Whittaker, Brooke" : "Por ejemplo: Hubbard, Galway";
+  // En el móvil se ve solo el número; el resto, en pantallas anchas (y en el «?»).
+  const recuento = (n, de) => n.toLocaleString("es-ES") + ` temas<span class="largo"> ${de}</span>`;
+  if (cpc) $("estado").innerHTML = cpcCat ? recuento(cpcCat.temas, "del Amstrad") : "Cargando…";
+  else $("estado").innerHTML = paths.length ? recuento(paths.length, "de la HVSC") : "Cargando…";
+}
+// «?» junto al recuento: de dónde sale la música de cada máquina, con enlace a cada fuente.
+const enlace = (url, txt) => `<a href="${url}" target="_blank" rel="noopener">${txt} ↗</a>`;
+function pintarFuentes() {
+  const cpc = maquina === "cpc";
+  $("fuentes-cuerpo").innerHTML = cpc ? `
+    <h2>De dónde sale la música del Amstrad</h2>
+    <dl>
+      <dt>Música emulada: CPCMix</dt><dd>La mayoría de los temas son los programas de música originales de cada juego o demo, extraídos uno a uno por Megachur desde 2006 en ${enlace("https://github.com/cpcepower/CPCMix", "CPCMix")}. Cada tema se descarga de ese repositorio al escucharlo.</dd>
+      <dt>Música emulada: colección YM de CPCMuseum</dt><dd>Unos 170 juegos que no están en CPCMix salen de los archivos YM de CPCMuseum (cpcmuseu.zip y cpctune.zip) que reúne ${enlace("https://www.genesis8bit.fr/frontend/music.php", "Genesis8bit")}.</dd>
+      <dt>Grabaciones MP3: KHInsider</dt><dd>Los juegos sin versión emulada enlazan a su grabación en el álbum ${enlace("https://downloads.khinsider.com/game-soundtracks/album/the-complete-amstrad-tunes-gamerip-1984-to-1994", "«The Complete Amstrad Tunes» de KHInsider")}, que se escucha en su web.</dd>
+      <dt>Cómo suena</dt><dd>El procesador del Amstrad lo imita ${enlace("https://github.com/superzazu/z80", "z80 de superzazu")} y el chip de sonido AY-3-8912, ${enlace("https://github.com/true-grue/ayumi", "ayumi de Peter Sovietov")}.</dd>
+      <dt>Carátulas y fichas</dt><dd>Carátulas, pantallas y capturas de ${enlace("https://github.com/libretro-thumbnails/Amstrad_-_CPC", "libretro-thumbnails")}; año, editora y descripción de ${enlace("https://www.wikipedia.org/", "Wikipedia")} y ${enlace("https://www.wikidata.org/", "Wikidata")}.</dd>
+    </dl>
+    <p><a href="ayuda.html#fuentes">Más en la guía</a></p>` : `
+    <h2>De dónde sale la música del Commodore 64</h2>
+    <dl>
+      <dt>Música: High Voltage SID Collection</dt><dd>Los más de 61.000 temas son los de la ${enlace("https://www.hvsc.c64.org/", "High Voltage SID Collection (HVSC)")}, el archivo que mantienen voluntarios desde los años noventa. Cada tema se descarga de su web al escucharlo.</dd>
+      <dt>Duraciones y versiones</dt><dd>La duración de cada tema sale de la lista Songlengths de la HVSC, y qué temas versionan canciones de otros autores, de su lista STIL.</dd>
+      <dt>Año y editora</dt><dd>De los datos que trae cada archivo SID.</dd>
+      <dt>Cómo suena</dt><dd>El Commodore 64 y su chip SID los imita ${enlace("https://github.com/libsidplayfp/libsidplayfp", "libsidplayfp")}, preparado para el navegador por ${enlace("https://github.com/chrisgleissner/libsidplayfp-wasm", "libsidplayfp-wasm")}.</dd>
+      <dt>Carátulas y fichas</dt><dd>Carátulas y pantallas de título de ${enlace("https://github.com/libretro-thumbnails/Commodore_-_64", "libretro-thumbnails")}; año, editora y descripción de ${enlace("https://www.wikipedia.org/", "Wikipedia")} y ${enlace("https://www.wikidata.org/", "Wikidata")}.</dd>
+    </dl>
+    <p><a href="ayuda.html#fuentes">Más en la guía</a></p>`;
+}
+function cambiarMaquina(m) {
+  if (m === maquina) return;
+  maquina = m; guardar("maquina", m); compartido = null;
+  if (m === "cpc") { cargarCpc(); portadaCpc({ titulo: "" }); }
+  estadoMaquina(); pintar(); $("lista").scrollTop = 0;
+}
+function pintarBusquedaCpc() {
+  const q = norm($("q").value.trim());
+  if (!cpcCat) return pintarLista([], "Cargando el catálogo del Amstrad…");
+  if (compartido && !q) return pintarLista([compartido], "", [{ at: 0, texto: "Te han pasado este tema · pulsa ▶ para escucharlo" }]);
+  if (q.length < 2) return pintarLista([], "Escribe un juego, un músico o una editora. Por ejemplo: <i>Gryzor</i>, <i>Whittaker</i>, <i>Ocean</i> o <i>Dinamic</i>.");
+  const pal = q.split(/\s+/), vale = (e) => pal.every((w) => e.clave.includes(w));
+  const porAnyo = (a, b) => (+a.anyo || 9999) - (+b.anyo || 9999) || a.titulo.localeCompare(b.titulo);
+  // Primero, los temas de los músicos cuyo nombre coincide; luego el resto de emulados y las grabaciones.
+  const musicos = new Map();
+  for (const e of cpcCat.emu) {
+    if (!e.musica) continue;
+    const k = norm(e.musica);
+    if (pal.every((w) => w.length >= 3 && k.includes(w))) { if (!musicos.has(e.musica)) musicos.set(e.musica, []); musicos.get(e.musica).push(e); }
+  }
+  const lista = [], secc = [], puestos = new Set();
+  const poner = (arr, texto) => {
+    arr = arr.filter((e) => !puestos.has(e.p)); if (!arr.length) return;
+    arr.forEach((e) => puestos.add(e.p));
+    secc.push({ at: lista.length, texto: texto + " (" + arr.length.toLocaleString("es-ES") + ")" });
+    lista.push(...arr.slice(0, MAX_RES).map((e) => ({ p: e.p })));
+  };
+  for (const [nombre, es] of [...musicos].sort((a, b) => b[1].length - a[1].length).slice(0, 2)) poner(es.slice().sort(porAnyo), "Temas de " + esc(nombre));
+  poner(cpcCat.emu.filter(vale).sort(porAnyo), "Emulados · chip AY");
+  if (modo !== "original") poner(cpcCat.grab.filter(vale).sort(porAnyo), "Solo en grabación · MP3 en KHInsider");
+  pintarLista(lista, "Nada con eso en el Amstrad.", secc);
+}
+function pintarCarpetaCpc() {
+  const raiz = `<button data-c="cpc/">Amstrad CPC</button>`;
+  if (!cpcCat) { $("ruta").innerHTML = raiz; return pintarLista([], "Cargando el catálogo del Amstrad…"); }
+  const partes = carpetaCpc.split("/").filter(Boolean), tipo = partes[1] || "", val = partes[2] ? decodeURIComponent(partes[2]) : "";
+  const nombres = { l: "De la A a la Z", a: "Por año", e: "Por editora o grupo", m: "Por músico", g: "Solo en grabación" };
+  const iconos = { l: "🔤", a: "📅", e: "🏷️", m: "🎤", g: "💿" };
+  $("ruta").innerHTML = raiz + (tipo ? ` › <button data-c="cpc/${tipo}/">${nombres[tipo]}</button>` : "") + (val ? " › " + esc(val) : "");
+  const dir = (c, icono, titulo, sub) => `<li class="dir" data-c="${esc(c)}"><span>${icono}</span><div class="txt"><b>${esc(titulo)}</b><small>${sub}</small></div></li>`;
+  if (!tipo) {
+    ultimaLista = [];
+    $("lista").innerHTML = dir("cpc/l/", "🔤", "De la A a la Z", (cpcCat.emu.length + cpcCat.grab.length).toLocaleString("es-ES") + " juegos, demos y producciones")
+      + dir("cpc/a/", "📅", "Por año", "De 1984 a hoy")
+      + dir("cpc/e/", "🏷️", "Por editora o grupo", "Ocean, Dinamic, Ere Informatique… y los grupos de la demoscene")
+      + dir("cpc/m/", "🎤", "Por músico", "David Whittaker, Jason C. Brooke, César Astudillo…")
+      + dir("cpc/g/", "💿", "Solo en grabación", cpcCat.grab.length.toLocaleString("es-ES") + " juegos sin versión emulada, con su grabación en KHInsider");
+    return;
+  }
+  const letra = (e) => { const c = norm(e.titulo).replace(/^[^a-z0-9]+/, "")[0] || "#"; return /[a-z]/.test(c) ? c.toUpperCase() : "#"; };
+  const fuente = tipo === "g" ? cpcCat.grab : tipo === "l" ? cpcCat.emu.concat(cpcCat.grab) : cpcCat.emu;
+  const grupoDe = { l: letra, g: letra, a: (e) => e.anyo || "Sin año", e: (e) => e.editora, m: (e) => e.musica }[tipo];
+  const grupos = new Map();
+  for (const e of fuente) { const g = grupoDe(e); if (!g) continue; if (!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(e); }
+  if (val) {
+    const alfa = (a, b) => a.titulo.localeCompare(b.titulo, "es", { sensitivity: "base" });
+    const es = (grupos.get(val) || []).slice().sort(tipo === "e" || tipo === "m" ? (a, b) => (+a.anyo || 9999) - (+b.anyo || 9999) || alfa(a, b) : alfa);
+    return pintarLista(es.map((e) => ({ p: e.p })), "Nada aquí.");
+  }
+  ultimaLista = [];
+  let gs = [...grupos];
+  const filtro = norm(($("filtro-cpc") || {}).value || "");
+  if (tipo === "e" || tipo === "m") {
+    $("cabecera").innerHTML = `<div class="barra" style="padding:0"><input id="filtro-cpc" type="search" placeholder="${tipo === "e" ? "Filtrar editoras y grupos…" : "Filtrar músicos…"}" value="${esc(filtro)}" style="flex:1;background:var(--panel);border:1px solid var(--linea);border-radius:10px;padding:8px 12px;color:var(--texto)"></div>`;
+    $("filtro-cpc").oninput = () => { const pos = $("filtro-cpc").selectionStart; pintar(); const f = $("filtro-cpc"); f.focus(); f.setSelectionRange(pos, pos); };
+    gs = gs.filter(([g]) => !filtro || norm(g).includes(filtro)).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  } else gs.sort((a, b) => String(a[0]).localeCompare(String(b[0]), "es", { numeric: true }));
+  const unidad = tipo === "g" ? ["juego", "juegos"] : ["música", "músicas"];
+  $("lista").innerHTML = gs.slice(0, 400).map(([g, es]) => dir(`cpc/${tipo}/${encodeURIComponent(g)}/`, iconos[tipo], g, es.length.toLocaleString("es-ES") + " " + unidad[es.length === 1 ? 0 : 1])).join("")
+    + (gs.length > 400 ? `<li class="vacio">Se muestran los 400 con más músicas. Escribe arriba para buscar los demás.</li>` : "");
+}
+function pintarFichaCpc(ancho) {
+  const p = actual.p, e = cpcPor.get(p); if (!e) return;
+  if (!esDemoCpc(e) && (!fichaDe || fichaDe.p !== p)) pedirFicha(p, cabeceras.get(p));
+  const fd = fichaDe && fichaDe.p === p ? fichaDe : {};
+  const html = htmlFichaCpc(e, fd.f, fd), po = portadaCpc(e), img = po ? po.caja || po.titulo || po.captura : "";
+  mostrarFicha(html, img, ancho);
+}
+
 // ---------- Vistas ----------
 let vista = leer("vista", "buscar"), modo = leer("modo", "todo"), carpeta = "/", ultimaLista = [], listaAbierta = null, compartido = null;
 if (vista === "favoritos") vista = "listas";
 function fila(it, i, opc) {
+  if (esGrab(it.p)) return filaGrab(it, i);
   const p = it.p, song = it.s, c = it.c; opc = opc || {};
   const v = c || (song ? versionDe(p, song) : versionDe(p, 0) || versionDe(p, 1));
   const n0 = subtemas(p);
@@ -451,8 +674,8 @@ function pintar() {
   document.querySelectorAll("#modos button").forEach((b) => b.classList.toggle("on", b.dataset.m === modo));
   $("ruta").hidden = vista !== "explorar";
   $("cabecera").innerHTML = "";
-  if (vista === "buscar") return pintarBusqueda();
-  if (vista === "explorar") return pintarCarpeta();
+  if (vista === "buscar") return maquina === "cpc" ? pintarBusquedaCpc() : pintarBusqueda();
+  if (vista === "explorar") return maquina === "cpc" ? pintarCarpetaCpc() : pintarCarpeta();
   if (vista === "listas") return pintarListas();
   if (vista === "locales") {
     pintarLista([...locales.keys()].map((n) => ({ p: "local:" + n })), "Aquí suenan los archivos .sid que tengas en tu dispositivo.");
@@ -733,7 +956,22 @@ function descargar(blob, nombre) {
 }
 
 // ---------- Audio ----------
-const worker = new Worker("worker.js", { type: "module" });
+const workerSid = new Worker("worker.js", { type: "module" });
+let workerCpc = null, worker = workerSid;
+function motorDe(p) {
+  if (!esCpc(p)) return workerSid;
+  if (!workerCpc) { workerCpc = new Worker("worker-cpc.js", { type: "module" }); workerCpc.onmessage = alMensaje; }
+  return workerCpc;
+}
+// Lo que necesita cada motor para cargar un tema (también para exportar a WAV).
+function mensajeCarga(p, bytes, songIdx, desde, rate) {
+  if (esCpc(p)) {
+    const e = cpcPor.get(p), c = cabeceras.get(p) || {};
+    return { bytes: bytes.slice(0).buffer, tipo: e.id.startsWith("ym/") ? "reg" : "bin", tema: e.temas[songIdx][0], song: songIdx, songs: e.temas.length,
+      textos: [e.titulo, e.musica, c.publicado], desde: desde || 0, rate, silencios };
+  }
+  return { bytes: bytes.slice(0).buffer, song: songIdx, motor: ajustes.motor, modelo: ajustes.modelo, desde: desde || 0, rate, silencios, filtro: filtroActual() };
+}
 let ctx = null, salida = null, analizador = null, audioEl = null, volPausa = null, tPausa = null;
 let gen = 0, actual = null, cola = [], posCola = -1, reproduciendo = false;
 let fuentes = [], tramos = [], siguienteAt = 0, generado = 0, pedidos = 0, fin = false, durActual = DURACION_DEF, lento = 0;
@@ -821,7 +1059,7 @@ function programar(pcm, ms, regs) {
 function comprobarFin() {
   if (fin && !fuentes.length && pedidos === 0 && reproduciendo) siguiente(true);
 }
-worker.onmessage = ({ data: m }) => {
+function alMensaje({ data: m }) {
   if (m.gen !== gen) return;
   if (m.t === "info") {
     actual.info = m;
@@ -833,11 +1071,22 @@ worker.onmessage = ({ data: m }) => {
   } else if (m.t === "pcm") programar(m.pcm, m.ms, m.regs);
   else if (m.t === "seeked") { siguienteAt = ctx.currentTime + 0.05; pedir(); }
   else if (m.t === "error") { avisar("No se ha podido reproducir: " + m.msg); reproduciendo = false; pintarReproductor(); }
-};
+}
+workerSid.onmessage = alMensaje;
 
 async function bytesDe(p) {
   if (p.startsWith("local:")) return locales.get(p.slice(6));
-  const url = HVSC + p.split("/").map(encodeURIComponent).join("/");
+  let url, gz = false;
+  if (esCpc(p)) {
+    await cargarCpc();
+    const e = cpcPor.get(p); if (!e) throw new Error("no está en el catálogo del Amstrad");
+    url = e.id.startsWith("ym/") ? new URL("cpc/" + e.id, location.href).href : cpcCat.base + e.id.split("/").map(encodeURIComponent).join("/");
+    gz = e.id.endsWith(".gz");
+  } else url = HVSC + p.split("/").map(encodeURIComponent).join("/");
+  const b = await bajarGuardado(url);
+  return gz ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b;
+}
+async function bajarGuardado(url) {
   let cache = null; try { cache = await caches.open("sid-temas"); } catch (e) {}
   const c = cache && await cache.match(url);
   if (c) return new Uint8Array(await c.arrayBuffer());
@@ -866,12 +1115,19 @@ async function tocar(p, song, desde, opc) {
   }
   if (g !== gen) return;
   actual.bytes = bytes;
+  worker = motorDe(p);
+  if (esCpc(p)) {
+    pintarFicha();
+    const idx = song ? Math.min(song, subtemas(p)) - 1 : 0;
+    actual.song = idx + 1;
+    worker.postMessage(Object.assign({ t: "load", gen }, mensajeCarga(p, bytes, idx, desde, RATE)));
+    return;
+  }
   if (!actual.local && !(cabeceras.get(p) || {}).autor) cabeceras.set(p, Object.assign({}, cabeceras.get(p), leerCabecera(bytes) || {}));
   pintarFicha();
   const songIdx = song ? song - 1 : (() => { const v = new DataView(bytes.buffer, bytes.byteOffset); return Math.max(0, v.getUint16(0x10) - 1); })();
   actual.song = songIdx + 1;
-  worker.postMessage({ t: "load", gen, bytes: bytes.slice(0).buffer, song: songIdx, motor: ajustes.motor, modelo: ajustes.modelo,
-    desde: desde || 0, rate: RATE, silencios, filtro: filtroActual() });
+  worker.postMessage(Object.assign({ t: "load", gen }, mensajeCarga(p, bytes, songIdx, desde, RATE)));
 }
 function anotarHistorial() {
   if (!actual || actual.local || actual.anotado) return;
@@ -900,6 +1156,7 @@ function siguiente(auto) {
   }
   for (let i = posCola + 1; i < cola.length; i++) {
     const it = cola[i];
+    if (esGrab(it.p)) continue;
     if (esCorto(it.p, it.s) && !(it.s == null && subtemas(it.p) > 1 && ajustes.subtemas)) continue;
     posCola = i; return tocar(it.p, it.s, 0, { fijo: !!it.s });
   }
@@ -935,6 +1192,11 @@ function aplicarAlMomento() {
 }
 function cambiarSubtema(n) { if (actual) tocar(actual.p, n, 0, { fijo: true }); }
 function alAzar() {
+  if (maquina === "cpc") {
+    if (!cpcCat) return;
+    for (let i = 0; i < 20; i++) { const e = cpcCat.emu[Math.floor(Math.random() * cpcCat.emu.length)]; if (!esCorto(e.p, 1) || i === 19) return reproducirDe([{ p: e.p }], 0); }
+    return;
+  }
   if (!paths.length) return;
   for (let i = 0; i < 20; i++) {
     const p = paths[Math.floor(Math.random() * paths.length)];
@@ -947,7 +1209,8 @@ let radio = null, radioFiltro = leer("radio", { musico: "", decada: "", editora:
 function empezarRadio(f) {
   radioFiltro = f; guardar("radio", f);
   const m = norm(f.musico).split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
-  const base = paths.filter((p) => (!f.sindemos || !p.startsWith("/DEMOS/")) && (!m.length || m.some((w) => norm(autorDe(p)).includes(w))));
+  const fuente = maquina === "cpc" ? (cpcCat ? cpcCat.emu.filter((e) => !f.sindemos || !esDemoCpc(e)).map((e) => e.p) : []) : paths;
+  const base = fuente.filter((p) => (!f.sindemos || !p.startsWith("/DEMOS/")) && (!m.length || m.some((w) => norm(autorDe(p)).includes(w))));
   if (!base.length) return avisar("Ningún tema coincide con ese músico.");
   radio = { f, base, ed: norm(f.editora).trim() };
   cola = []; posCola = -1;
@@ -961,7 +1224,7 @@ async function siguienteRadio() {
     if (r.f.originales && tipoDe(p) !== "original") continue;
     if (esCorto(p, 1)) continue;
     if (r.f.decada || r.ed) {
-      const c = indice ? cabeceras.get(p) || {} : await cabeceraDe(p);
+      const c = indice || esCpc(p) ? cabeceras.get(p) || {} : await cabeceraDe(p);
       const a = anyoDe(p);
       if (r.f.decada && !(a >= +r.f.decada && a < +r.f.decada + 10)) continue;
       if (r.ed && !norm(c.publicado || "").includes(r.ed)) continue;
@@ -1012,6 +1275,14 @@ function pintarVoces() {
     el.classList.toggle("mudo", silencios[v]);
     el.querySelector("button").classList.toggle("on", !silencios[v]);
     if (!r) return;
+    if (esCpc(actual.p)) {
+      // AY: periodo de tono (reloj de 1 MHz / 16), volumen y mezclador (tono, ruido, envolvente).
+      const per = r[v * 2] | ((r[v * 2 + 1] & 15) << 8), vol = r[8 + v] & 31, tono = !((r[7] >> v) & 1), ruido = !((r[7] >> (v + 3)) & 1);
+      const suena = !!vol && (tono || ruido);
+      el.querySelector(".luz").classList.toggle("on", suena && reproduciendo);
+      el.querySelector(".nota").textContent = suena ? (tono && per ? notaDe(1e6 / (16 * per)) : "—") + " · " + [tono && "tono", ruido && "ruido", vol & 16 && "envolvente"].filter(Boolean).join("+") : "—";
+      return;
+    }
     const f = r[v * 7] | (r[v * 7 + 1] << 8), ctrl = r[v * 7 + 4];
     el.querySelector(".luz").classList.toggle("on", !!(ctrl & 1) && reproduciendo);
     el.querySelector(".nota").textContent = (ctrl & 0xf0 ? notaDe(f * RELOJ_PAL / 16777216) + " · " + onda(ctrl) : "—");
@@ -1050,8 +1321,8 @@ function pintarReproductor() {
   const fav = favs.some((f) => f.p === actual.p && (f.s || 0) === (n > 1 ? actual.song : 0));
   $("r-fav").textContent = fav ? "★" : "☆"; $("r-fav").classList.toggle("si", fav);
   const mod = actual.info && actual.info.modelos && actual.info.modelos[0];
-  $("r-chip").textContent = actual.info ? (ajustes.modelo === "auto" ? (mod && mod !== "UNKNOWN" && mod !== "ANY" ? mod.replace("MOS", "") : "6581") : ajustes.modelo.replace("MOS", "")) + " · " + (ajustes.motor === "residfp" ? "reSIDfp" : "SIDLite") : "Cargando…";
-  $("lento").hidden = !(lento > 8 && ajustes.motor === "residfp");
+  $("r-chip").textContent = esCpc(actual.p) ? (actual.info ? "AY-3-8912 · ayumi" : "Cargando…") : actual.info ? (ajustes.modelo === "auto" ? (mod && mod !== "UNKNOWN" && mod !== "ANY" ? mod.replace("MOS", "") : "6581") : ajustes.modelo.replace("MOS", "")) + " · " + (ajustes.motor === "residfp" ? "reSIDfp" : "SIDLite") : "Cargando…";
+  $("lento").hidden = esCpc(actual.p) || !(lento > 8 && ajustes.motor === "residfp");
   $("radio-on").hidden = !radio;
   $("r-sueno").classList.toggle("on", !!(sueno.hasta || sueno.alAcabar));
   $("r-lista").disabled = $("r-compartir").disabled = $("r-wav").disabled = actual.local;
@@ -1071,7 +1342,7 @@ function medios() {
   if (!("mediaSession" in navigator) || !actual) return;
   const t = actual.info && actual.info.textos || [];
   navigator.mediaSession.metadata = new MediaMetadata({
-    title: t[0] || tituloDe(actual.p), artist: t[1] || autorDe(actual.p), album: t[2] || "Commodore 64",
+    title: t[0] || tituloDe(actual.p), artist: t[1] || autorDe(actual.p), album: esCpc(actual.p) ? "Amstrad CPC" : t[2] || "Commodore 64",
     artwork: [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }]
   });
   navigator.mediaSession.playbackState = reproduciendo ? "playing" : "paused";
@@ -1101,18 +1372,22 @@ async function compartir() {
   const s = actual.info && actual.info.songs > 1 ? actual.song : 0;
   const t = actual.info && actual.info.textos || [];
   const url = enlaceDe(actual.p, s), titulo = (t[0] || tituloDe(actual.p)) + " — " + (t[1] || autorDe(actual.p));
-  if (navigator.share) { try { await navigator.share({ title: titulo, text: titulo + " (música de Commodore 64)", url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  if (navigator.share) { try { await navigator.share({ title: titulo, text: titulo + (esCpc(actual.p) ? " (música de Amstrad CPC)" : " (música de Commodore 64)"), url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(url); avisar("Enlace copiado: " + url); } catch (e) { prompt("Copia este enlace:", url); }
 }
 function abrirCompartido() {
   const m = /[#&]t=([^&]+)(?:&s=(\d+))?/.exec(location.hash); if (!m) return;
   const p = decodeURI(m[1]);
-  if (!porRuta.has(p)) return;
+  if (esCpc(p)) {
+    if (!cpcCat) { cargarCpc(); return; }
+    if (!cpcPor.has(p)) return;
+    if (maquina !== "cpc") { maquina = "cpc"; guardar("maquina", "cpc"); estadoMaquina(); }
+  } else if (!porRuta.has(p)) return;
   compartido = m[2] ? { p, s: +m[2] } : { p };
   history.replaceState(null, "", location.pathname);
   vista = "buscar"; $("q").value = ""; pintar();
 }
-addEventListener("hashchange", () => { if (paths.length) abrirCompartido(); });
+addEventListener("hashchange", () => abrirCompartido());
 
 // ---------- Exportar a WAV ----------
 let exportando = false;
@@ -1121,7 +1396,7 @@ async function exportarWav() {
   exportando = true;
   const p = actual.p, song = actual.song, seg = Math.ceil(durActual), t = actual.info && actual.info.textos || [];
   const nombre = ((t[1] || autorDe(p)) + " - " + (t[0] || tituloDe(p)) + (actual.info && actual.info.songs > 1 ? " (tema " + song + ")" : "")).replace(/[\\/:*?"<>|]+/g, " ") + ".wav";
-  const w = new Worker("worker.js", { type: "module" });
+  const w = new Worker(esCpc(p) ? "worker-cpc.js" : "worker.js", { type: "module" });
   avisar("Preparando el WAV… 0 %");
   try {
     const bytes = await bytesDe(p);
@@ -1130,7 +1405,7 @@ async function exportarWav() {
         if (m.t === "progreso") { $("aviso").hidden = false; $("aviso").textContent = "Preparando el WAV… " + Math.round(m.f * 100) + " %"; }
         else if (m.t === "wav") ok(m.buf); else if (m.t === "error") mal(new Error(m.msg));
       };
-      w.postMessage({ t: "wav", bytes: bytes.slice(0).buffer, song: song - 1, motor: ajustes.motor, modelo: ajustes.modelo, segundos: seg, rate: 44100, silencios, filtro: filtroActual() });
+      w.postMessage(Object.assign({ t: "wav", segundos: seg }, mensajeCarga(p, bytes, song - 1, 0, 44100)));
     });
     descargar(new Blob([buf], { type: "audio/wav" }), nombre);
     avisar("WAV listo: " + nombre + " (" + (buf.byteLength / 1048576).toFixed(1) + " MB)");
@@ -1279,13 +1554,15 @@ let arrastrando = false;
 $("vistas").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; vista = b.dataset.v; guardar("vista", vista); if (vista === "listas" && b.classList.contains("on")) listaAbierta = null; pintar(); $("lista").scrollTop = 0; if (vista === "buscar") $("q").focus(); };
 $("modos").onclick = (e) => { const b = e.target.closest("button[data-m]"); if (!b) return; modo = b.dataset.m; guardar("modo", modo); pintar(); $("q").focus(); };
 let tq; $("q").oninput = () => { compartido = null; clearTimeout(tq); tq = setTimeout(pintar, 120); };
-$("ruta").onclick = (e) => { const b = e.target.closest("[data-c]"); if (b) { carpeta = b.dataset.c; pintar(); } };
+const irA = (c) => { if (c.startsWith("cpc/")) carpetaCpc = c; else carpeta = c; };
+$("ruta").onclick = (e) => { const b = e.target.closest("[data-c]"); if (b) { irA(b.dataset.c); pintar(); } };
 $("lista").onclick = (e) => {
   if (e.target.closest("[data-abrir]")) return $("archivo").click();
   if (e.target.closest("[data-musico]")) return;   // lo abre el manejador general
   const d = e.target.closest(".dir");
   if (d && d.dataset.listaid) { listaAbierta = d.dataset.listaid; pintar(); $("lista").scrollTop = 0; return; }
-  if (d) { carpeta = d.dataset.c; pintar(); $("lista").scrollTop = 0; return; }
+  if (d) { irA(d.dataset.c); pintar(); $("lista").scrollTop = 0; return; }
+  const gb = e.target.closest("[data-grab]"); if (gb) return abrirGrabacion(cpcPor.get(ultimaLista[+gb.dataset.grab].p));
   const f = e.target.closest("[data-fav]"); if (f) { const it = ultimaLista[+f.dataset.fav]; alternarFav(it.p, it.s); return; }
   const ls = e.target.closest("[data-lista]"); if (ls) { abrirDialogoLista(ultimaLista[+ls.dataset.lista]); return; }
   const q = e.target.closest("[data-quitar]");
@@ -1293,6 +1570,7 @@ $("lista").onclick = (e) => {
   if (e.target.closest(".asa")) return;
   const t = e.target.closest("[data-i]"); if (!t) return;
   const i = +t.dataset.i, it = ultimaLista[i];
+  if (esGrab(it.p)) return abrirGrabacion(cpcPor.get(it.p));
   if (actual && actual.p === it.p && (!it.s || it.s === actual.song)) return alternar();
   reproducirDe(ultimaLista, i);
 };
@@ -1314,8 +1592,17 @@ $("cabecera").onclick = async (e) => {
 };
 const abrirMusico = (dir) => { vista = "explorar"; carpeta = dir; $("dlg-ficha").open && $("dlg-ficha").close(); pintar(); $("lista").scrollTop = 0; };
 document.addEventListener("click", (e) => { const m = e.target.closest("[data-musico]"); if (m) { e.preventDefault(); abrirMusico(m.dataset.musico); } });
+document.addEventListener("click", (e) => {
+  const m = e.target.closest("[data-cpc-musico]"); if (!m) return;
+  e.preventDefault(); if (maquina !== "cpc") cambiarMaquina("cpc");
+  vista = "explorar"; carpetaCpc = "cpc/m/" + encodeURIComponent(m.dataset.cpcMusico) + "/";
+  if ($("dlg-ficha").open) $("dlg-ficha").close();
+  pintar(); $("lista").scrollTop = 0;
+});
+$("cpc").onclick = () => cambiarMaquina(maquina === "cpc" ? "c64" : "cpc");
+$("fuentes").onclick = () => { pintarFuentes(); $("dlg-fuentes").showModal(); };
 $("r-play").onclick = alternar;
-const abrirFicha = () => { if (!ajustes.ficha || matchMedia("(min-width: 1000px)").matches) return; const c = $("dlg-cuerpo"); c.innerHTML = c.dataset.pendiente || ""; c.dataset.html = c.innerHTML; $("dlg-ficha").showModal(); };
+const abrirFicha = () => { if (!ajustes.ficha || matchMedia("(min-width: 1000px)").matches) return; const c = $("dlg-cuerpo"); c.dataset.grab = ""; c.innerHTML = c.dataset.pendiente || ""; c.dataset.html = c.innerHTML; $("dlg-ficha").showModal(); };
 $("r-portada").onclick = abrirFicha;
 document.querySelector("#reproductor .r-fila .txt").onclick = abrirFicha;
 $("r-sig").onclick = () => siguiente();
@@ -1352,7 +1639,7 @@ $("radio").onclick = () => {
 $("dlg-radio").onclose = () => {
   if ($("dlg-radio").returnValue !== "empezar") return;
   $("dlg-radio").returnValue = "";
-  if (!paths.length) return avisar("El catálogo aún no está disponible.");
+  if (maquina === "cpc" ? !cpcCat : !paths.length) return avisar("El catálogo aún no está disponible.");
   empezarRadio({ musico: $("radio-musico").value.trim(), decada: $("radio-decada").value, editora: $("radio-editora").value.trim(), originales: $("radio-originales").checked, sindemos: $("radio-sindemos").checked });
 };
 $("radio-parar").onclick = () => { radio = null; pintarReproductor(); };
@@ -1393,5 +1680,6 @@ document.addEventListener("keydown", (e) => {
 });
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
-pintar(); tic(); sync.arrancar();
+if (maquina === "cpc") { cargarCpc(); portadaCpc({ titulo: "" }); }
+estadoMaquina(); pintar(); tic(); sync.arrancar();
 cargarCatalogo().then(cargarStil).then(cargarIndice);

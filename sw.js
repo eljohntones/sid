@@ -1,6 +1,7 @@
 // Guarda la app para que abra sin conexión. Los temas y el catálogo los guarda la propia app.
-const VERSION = "sid-v2.2.2";
-const CORE = ["./", "index.html", "ayuda.html", "app.js", "worker.js", "manifest.webmanifest", "portadas.json", "icons/icon-192.png", "icons/icon-512.png",
+const VERSION = "sid-v2.3.0";
+const CORE = ["./", "index.html", "ayuda.html", "app.js", "worker.js", "worker-cpc.js", "manifest.webmanifest", "portadas.json",
+  "cpc/catalogo.json", "cpc/portadas.json", "vendor/cpc/cpc.js", "vendor/cpc/cpc.wasm", "icons/icon-192.png", "icons/icon-512.png",
   "vendor/libsidplayfp/index.js", "vendor/libsidplayfp/player.js", "vendor/libsidplayfp/songlengths.js",
   "vendor/libsidplayfp/upstream-versions.js", "vendor/libsidplayfp/libsidplayfp.js", "vendor/libsidplayfp/libsidplayfp.wasm",
   "vendor/libsidplayfp/sidlite/libsidplayfp.js", "vendor/libsidplayfp/sidlite/libsidplayfp.wasm"];

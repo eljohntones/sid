@@ -1,0 +1,32 @@
+# Compila el motor de sonido del Amstrad (tools/cpc) a WebAssembly: vendor/cpc/cpc.js y cpc.wasm.
+name: Motor del Amstrad
+on:
+  push:
+    paths: [tools/cpc/*.c, tools/cpc/*.h, .github/workflows/cpc-motor.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: cpc-motor-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+      - name: Compilar
+        run: |
+          mkdir -p vendor/cpc
+          emcc -O3 tools/cpc/cpc.c tools/cpc/z80.c tools/cpc/ayumi.c -o vendor/cpc/cpc.js \
+            -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 \
+            -sEXPORTED_FUNCTIONS=_cpc_configurar,_cpc_cargar_bin,_cpc_cargar_frames,_cpc_empezar,_cpc_silenciar,_cpc_registros,_cpc_generar,_cpc_fotograma,_malloc,_free \
+            -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16
+          cp tools/cpc/LICENSE-z80 tools/cpc/LICENSE-ayumi vendor/cpc/
+          ls -la vendor/cpc
+      - name: Guardar en la rama
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add vendor/cpc
+          git commit -m "Motor del Amstrad compilado" || echo "Sin cambios"
+          git push

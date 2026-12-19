@@ -4,6 +4,15 @@ Música del Commodore 64 sonando como en el chip SID original, en el navegador y
 
 No reproduce grabaciones: ejecuta el código de cada tema dentro de una emulación del C64 y de su chip de sonido con [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp), compilado a WebAssembly por [libsidplayfp-wasm](https://github.com/chrisgleissner/libsidplayfp-wasm) (versión 1.1.1). El sonido se genera directamente a la frecuencia del dispositivo.
 
+## Amstrad CPC
+
+El botón **CPC** de la cabecera cambia a la música del Amstrad CPC, con las mismas funciones:
+
+- **Emulada:** las músicas de [CPCMix](https://github.com/cpcepower/CPCMix) (Megachur) se descargan de su repositorio al reproducirlas y se tocan con un motor propio (`tools/cpc`, compilado a WebAssembly en `vendor/cpc` por el flujo «Motor del Amstrad»): un Z80 ([superzazu/z80](https://github.com/superzazu/z80)) ejecuta el programa original y [ayumi](https://github.com/true-grue/ayumi) genera el sonido del chip AY-3-8912. Unos 170 juegos que CPCMix no tiene salen de la colección YM de CPCMuseum (Genesis8bit), guardados en `cpc/ym/` como secuencias de registros comprimidas.
+- **Grabaciones:** para los juegos sin versión emulable, enlaces a la canción concreta del álbum «The Complete Amstrad Tunes» de [KHInsider](https://downloads.khinsider.com/game-soundtracks/album/the-complete-amstrad-tunes-gamerip-1984-to-1994), que se abren en su web.
+- **Fichas:** carátulas, pantallas y capturas de [libretro-thumbnails/Amstrad_-_CPC](https://github.com/libretro-thumbnails/Amstrad_-_CPC) y datos de Wikipedia y Wikidata.
+- El catálogo (`cpc/catalogo.json`, `cpc/portadas.json`) lo crea `tools/indice-cpc.py`; cómo rehacerlo está en `tools/cpc/README.md`.
+
 ## Qué hace
 
 La guía para quien empieza está en la propia app (botón **?** de la cabecera, `ayuda.html`).
