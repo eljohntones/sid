@@ -74,7 +74,8 @@ def main():
         r = subprocess.run([a.nativo, os.path.join(a.cpcmix, "BIN", mu["bin"])], capture_output=True, text=True, timeout=600)
         try: j = json.loads(r.stdout)
         except Exception: return mu, []
-        return mu, [[i, t[0]] for i, t in enumerate(j.get("temas", [])) if t[1] and t[0] >= 20]
+        # Sin final ni repetición en 10 minutos: 3 minutos, como los SID sin duración conocida.
+        return mu, [[i, 1800 if t[0] >= 6000 else t[0]] for i, t in enumerate(j.get("temas", [])) if t[1] and t[0] >= 20]
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         medidas = list(ex.map(medir, musicas))
     emulados = []

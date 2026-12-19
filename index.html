@@ -118,6 +118,19 @@ label.check input { width: 18px; height: 18px; accent-color: var(--acento); }
 .asa { flex: none; width: 22px; text-align: center; color: var(--suave); cursor: grab; touch-action: none; user-select: none; font-size: 18px; }
 #lista li.arrastrando { opacity: .6; background: var(--panel); }
 #cabecera { padding: 0 16px 8px; }
+/* Amstrad CPC: mismo reproductor con acento amarillo; el texto sobre el acento pasa a oscuro. */
+header h1 b { font-weight: inherit; }
+#cpc { font: 700 12px var(--mono); padding: 0 8px; }
+body.cpc { --acento: #ffe14d; }
+body.cpc #cpc { background: var(--acento); border-color: var(--acento); color: #17153a; }
+body.cpc #modos button.on, body.cpc li.on .play, body.cpc #r-play, body.cpc .mini.on, body.cpc dialog form button { color: #17153a; }
+#lista li.grab { border: 1px dashed var(--linea); margin-bottom: 4px; }
+.mp3 { width: 36px; height: 36px; border-radius: 50%; border: 1px dashed var(--suave); color: var(--suave); flex: none; display: flex; align-items: center; justify-content: center; font: 700 9px var(--mono); }
+.grabacion { flex: none; background: none; border: 1px solid var(--estrella); color: var(--estrella); border-radius: 8px; padding: 6px 10px; font-size: 13px; min-height: 36px; }
+ul.pistas { list-style: none; padding: 0; margin: 8px 0; font-size: 14px; }
+ul.pistas li { padding: 4px 0; }
+ul.pistas a { color: var(--vivo); }
+@media (max-width: 440px) { header { gap: 6px; padding-left: 12px; padding-right: 12px; } #estado { font-size: 11px; } .icono { min-width: 36px; padding: 0 8px; } }
 #cabecera:empty { display: none; }
 .cab { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
 .cab h2 { margin: 0 0 4px; font-size: 19px; }
@@ -152,8 +165,9 @@ dialog { max-height: 88vh; overflow-y: auto; }
 </head>
 <body>
 <header>
-  <h1><span>▚</span> SID</h1>
+  <h1><span>▚</span> <b id="titulo-maquina">SID</b></h1>
   <div id="estado">Cargando…</div>
+  <button class="icono" id="cpc" aria-pressed="false" title="Música del Amstrad CPC" aria-label="Amstrad CPC">CPC</button>
   <button class="icono" id="azar" title="Un tema al azar de toda la colección" aria-label="Tema al azar">🎲</button>
   <button class="icono" id="radio" title="Radio: temas al azar sin parar" aria-label="Radio">📻</button>
   <button class="icono" id="ajustes" title="Ajustes" aria-label="Ajustes">⚙</button>

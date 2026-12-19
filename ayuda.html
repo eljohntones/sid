@@ -48,6 +48,7 @@ a { color: var(--vivo); }
 <h1>Cómo funciona el reproductor SID</h1>
 
 <p class="intro">Este reproductor sirve para escuchar la música del Commodore 64, uno de los ordenadores domésticos más vendidos de la historia, tal como sonaba en su chip de sonido, el SID. Tiene a mano los más de 61.000 temas de la High Voltage SID Collection (HVSC), el gran archivo que reúne la música de juegos, demos y composiciones hechas para esa máquina desde 1982 hasta hoy.</p>
+<p class="intro">Con el botón <b>CPC</b> de arriba pasas a una segunda colección: la música del Amstrad CPC, el ordenador que triunfó en España y Francia a mediados de los ochenta. Son más de 3.300 temas que suenan emulando su chip de sonido y, para los juegos que no se pueden emular, un enlace a su grabación.</p>
 
 <div class="ventajas">
 <ul>
@@ -55,6 +56,7 @@ a { color: var(--vivo); }
   <li><b>Calidad muy alta y sin compresión.</b> El chip se imita con reSIDfp, la emulación de referencia entre los aficionados, la más fiel que existe en software. El sonido llega a los altavoces sin pasar por MP3 ni ningún otro formato con pérdida, y se genera directamente a la frecuencia de tu dispositivo.</li>
   <li><b>Toda la colección, sin descargar nada antes.</b> Cada tema se descarga en el momento de escucharlo y pesa unos pocos kilobytes. Lo que ya has escuchado se queda guardado y suena aunque no tengas conexión.</li>
   <li><b>Más que un reproductor.</b> Sabe qué temas son versiones de canciones de otros autores, muestra la carátula del juego, deja silenciar cada voz del chip, hace de radio y te permite crear tus listas y compartir temas con un enlace.</li>
+  <li><b>También el Amstrad CPC.</b> Las mismas búsquedas, listas, radio y fichas para la música del Amstrad, con su chip de sonido emulado y la carátula de la edición de Amstrad.</li>
   <li><b>Gratis, sin anuncios y sin cuenta.</b> Solo necesitas cuenta si quieres llevar tus listas de un dispositivo a otro.</li>
 </ul>
 </div>
@@ -62,7 +64,7 @@ a { color: var(--vivo); }
 <nav class="indice" aria-label="Apartados de la guía">
   <a href="#empezar">Empezar</a><a href="#pantalla">La pantalla</a><a href="#buscar">Buscar</a><a href="#explorar">Explorar</a>
   <a href="#listas">Mis listas</a><a href="#archivos">Mis archivos</a><a href="#reproductor">El reproductor</a><a href="#voces">Voces</a>
-  <a href="#radio">Radio y azar</a><a href="#ficha">Ficha del juego</a><a href="#ajustes">Ajustes</a><a href="#sincronizar">Sincronizar</a>
+  <a href="#radio">Radio y azar</a><a href="#ficha">Ficha del juego</a><a href="#amstrad">Amstrad CPC</a><a href="#ajustes">Ajustes</a><a href="#sincronizar">Sincronizar</a>
   <a href="#instalar">Instalar</a><a href="#problemas">Si algo falla</a><a href="#glosario">Palabras raras</a>
 </nav>
 
@@ -78,7 +80,7 @@ a { color: var(--vivo); }
 <h2 id="pantalla">La pantalla, de arriba abajo</h2>
 <dl>
   <dt>Cabecera</dt>
-  <dd>Muestra cuántos temas tiene la colección y tres botones: <b>🎲</b> pone un tema al azar, <b>📻</b> abre la radio y <b>⚙</b> abre los ajustes.</dd>
+  <dd>Muestra cuántos temas tiene la colección y cinco botones: <b>CPC</b> cambia a la música del Amstrad CPC (y vuelta al Commodore 64), <b>🎲</b> pone un tema al azar, <b>📻</b> abre la radio, <b>⚙</b> abre los ajustes y <b>?</b> abre esta guía.</dd>
   <dt>Pestañas</dt>
   <dd><b>Buscar</b>, <b>Explorar</b>, <b>Mis listas</b> y <b>Mis archivos</b>. Cada una se explica más abajo.</dd>
   <dt>La lista</dt>
@@ -177,6 +179,25 @@ a { color: var(--vivo); }
 <p>Al final hay tres enlaces: <b>Remixes en SLAY Radio</b>, con versiones modernas de ese tema; <b>DeepSID</b>, otro reproductor con más información; y <b>CSDb</b>, la gran base de datos de la escena del Commodore.</p>
 <p>Las carátulas existen para unos 2.700 juegos. Si el tema es de una demo o de un juego poco conocido, la ficha muestra solo lo que viene en el archivo.</p>
 
+<h2 id="amstrad">Amstrad CPC</h2>
+<p>Pulsa <b>CPC</b> arriba para pasar a la música del Amstrad. El título cambia de <b>SID</b> a <b>CPC</b>, el color de los botones pasa a amarillo y todo lo que busques, explores o pongas al azar sale de la colección del Amstrad. Vuelve a pulsar <b>CPC</b> para volver al Commodore 64. Lo que estaba sonando sigue sonando.</p>
+<dl>
+  <dt>Temas emulados</dt>
+  <dd>Más de 3.300 temas de unas 2.500 músicas de juegos, demos y producciones modernas. Suenan igual que los del Commodore: no son grabaciones, sino el programa original del Amstrad funcionando en un Amstrad virtual con su chip de sonido, el AY-3-8912. Casi todos salen de CPCMix, una recopilación de las músicas de los programas originales que se descargan al escucharlas, y unos 170 más, de una antigua colección en formato YM.</dd>
+  <dt>Solo en grabación</dt>
+  <dd>Unos 1.200 juegos no se pueden emular, pero sí escuchar en grabación MP3 en KHInsider. En la lista se distinguen por el borde de puntos y la marca <b>MP3</b>. Pulsa <b>Grabación ↗</b> para ver su ficha y la lista de sus grabaciones; cada enlace abre la canción concreta en la web de KHInsider, fuera de la app (en el móvil, una ventana encima que se cierra para volver).</dd>
+  <dt>Buscar</dt>
+  <dd>Busca por juego, músico, editora o año. Los resultados salen en grupos: primero los <b>Temas de</b> un músico si su nombre coincide, luego <b>Emulados · chip AY</b> y al final <b>Solo en grabación</b>. Con el botón <b>Solo emulados</b> desaparecen las grabaciones.</dd>
+  <dt>Explorar</dt>
+  <dd>Cinco carpetas: <b>De la A a la Z</b>, <b>Por año</b>, <b>Por editora o grupo</b>, <b>Por músico</b> y <b>Solo en grabación</b>. En las de editoras y músicos hay una caja para filtrar.</dd>
+  <dt>Ficha</dt>
+  <dd>Carátula de la edición de Amstrad (si existe), su pantalla de título o una captura, el año, la editora, el músico (pulsa su nombre para ver todos sus temas) y, si el juego está en KHInsider, enlaces a su grabación para comparar.</dd>
+  <dt>Voces</dt>
+  <dd>El chip del Amstrad también tiene tres voces. Cada fila muestra la nota y si esa voz toca un tono, ruido (la percusión) o usa la envolvente, que da forma al volumen.</dd>
+  <dt>Lo demás, igual</dt>
+  <dd>Favoritos, listas, historial, radio, temporizador, compartir y WAV funcionan igual, y una misma lista puede mezclar temas de las dos máquinas. Los ajustes de chip, emulación y filtro solo afectan al Commodore 64, y <b>Mis archivos</b> abre solo archivos .sid.</dd>
+</dl>
+
 <h2 id="ajustes">Ajustes (⚙)</h2>
 <dl>
   <dt>Chip SID</dt>
@@ -224,6 +245,8 @@ a { color: var(--vivo); }
   <dt>No veo una novedad que me han contado</dt><dd>Cierra la app del todo y vuelve a abrirla; la versión nueva se carga al arrancar.</dd>
   <dt>En el iPhone se para al apagar la pantalla</dt><dd>Safari en iPhone no siempre deja seguir sonando en segundo plano. En Android y en el ordenador no ocurre.</dd>
   <dt>Un tema dura demasiado o acaba de golpe</dt><dd>La duración sale de la base de datos de la HVSC; cuando un tema no la tiene, suena tres minutos.</dd>
+  <dt>Un tema del Amstrad dura más o menos de lo esperado</dt><dd>Su duración se calcula viendo cuándo la música vuelve a empezar o se acaba. Si no se detecta, suena tres minutos.</dd>
+  <dt>Un enlace de grabación no funciona</dt><dd>Las grabaciones están en la web de KHInsider; si cambian sus direcciones, el enlace deja de funcionar hasta que se actualice el reproductor.</dd>
 </dl>
 
 <h2 id="glosario">Palabras raras</h2>
@@ -232,10 +255,14 @@ a { color: var(--vivo); }
   <dt>HVSC</dt><dd>High Voltage SID Collection, el archivo de música del Commodore 64 que usa este reproductor. La mantienen voluntarios desde los años 90 y se actualiza periódicamente con temas nuevos.</dd>
   <dt>Subtema</dt><dd>Cada pieza de un archivo SID que guarda varias: menú, niveles, fin de partida…</dd>
   <dt>Demo y demoscene</dt><dd>Programas hechos para lucir gráficos y música, sin ser juegos, por grupos que competían entre sí. Mucha de la mejor música del Commodore salió de ahí.</dd>
-  <dt>Emulación</dt><dd>Imitar por software el funcionamiento de una máquina. Aquí se imitan el Commodore 64 y su chip de sonido.</dd>
+  <dt>Emulación</dt><dd>Imitar por software el funcionamiento de una máquina. Aquí se imitan el Commodore 64, el Amstrad CPC y sus chips de sonido.</dd>
+  <dt>AY-3-8912</dt><dd>El chip de sonido del Amstrad CPC, de General Instrument. Tres voces de onda cuadrada, ruido y envolvente. También lo usaron el ZX Spectrum 128 y el MSX.</dd>
+  <dt>CPCMix</dt><dd>Recopilación de Megachur con más de 2.300 músicas del Amstrad extraídas de los programas originales, lista para tocarlas sin el resto del juego.</dd>
+  <dt>YM</dt><dd>Formato que guarda, fotograma a fotograma, lo que hacía el chip de sonido. Se usa para la música del Amstrad y del Atari ST.</dd>
+  <dt>Grabación</dt><dd>Audio ya grabado (aquí, MP3 de KHInsider). Al contrario que la emulación, no se puede silenciar una voz ni cambia con los ajustes, y suena con la calidad con la que se grabó.</dd>
 </dl>
 
-<p class="pie">Guía del reproductor SID · versión 2.2.2. Esta guía se actualiza con cada novedad del reproductor.</p>
+<p class="pie">Guía del reproductor SID · versión 2.3.0. Esta guía se actualiza con cada novedad del reproductor.</p>
 </main>
 </body>
 </html>
