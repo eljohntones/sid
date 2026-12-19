@@ -727,7 +727,7 @@ $("#piano").addEventListener("pointerdown", (e) => {
 const TECLADO = { z: 0, s: 1, x: 2, d: 3, c: 4, v: 5, g: 6, b: 7, h: 8, n: 9, j: 10, m: 11, ",": 12, l: 13, ".": 14, "ñ": 15, "-": 16,
   q: 12, 2: 13, w: 14, 3: 15, e: 16, r: 17, 5: 18, t: 19, 6: 20, y: 21, 7: 22, u: 23, i: 24, 9: 25, o: 26, 0: 27, p: 28 };
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input[type=text], input[type=number], select, textarea, dialog")) return;
+  if (e.target.closest("input[type=text], input[type=number], select, textarea, dialog") || document.body.classList.contains("inicio")) return;
   if (modoTracker() && trk.teclaAbajo(e)) { e.preventDefault(); return; }
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); e.shiftKey ? rehacer() : deshacer(); return; }
@@ -837,6 +837,7 @@ let tAviso = null;
 function aviso(t, ms = 4000) { const a = $("#aviso"); a.textContent = t; a.hidden = false; clearTimeout(tAviso); tAviso = setTimeout(() => (a.hidden = true), ms); }
 
 function abrir(c, msg) {
+  quitarInicio();
   if (pos.tocando) parar();
   C = migrar(c); historia = []; futuro = []; ordenSel = 0; vozSel = 0; sel = null; cursor = 0;
   if (!C.porVoz) C.porVoz = [];
@@ -914,7 +915,7 @@ function misCanciones() {
           el("button", { class: "btn peq", onclick: () => {
             if (!confirm(`¿Borrar «${c.titulo || "Sin título"}»? No se puede deshacer.`)) return;
             const tt = todas(); delete tt[c.id]; guardarTodas(tt); sync.borrar(c.id);
-            if (c.id === C.id) { const otra = Object.values(tt)[0]; abrir(otra || nuevaCancion("sid")); }
+            if (c.id === C.id) { const otra = Object.values(tt).filter((x) => x && !x.borrada).sort((a, z) => (z.cambiada || 0) - (a.cambiada || 0))[0]; if (otra) abrir(otra); else { cerrar(); return mostrarInicio(); } }
             misCanciones();
           } }, "Borrar")));
     })) : el("p", {}, "Todavía no hay canciones guardadas."),
@@ -1119,7 +1120,8 @@ const sync = (() => {
           if (!l || (l.cambiada || 0) < r.ts) { try { loc[id] = JSON.parse(r.d); traer = true; } catch (e) {} }
         }
         for (const [id, l] of Object.entries(loc)) if (!remoto[id] || remoto[id].ts < (l.cambiada || 0)) pendientes.add(id);
-        if (traer) { guardarTodas(loc); if (loc[C.id] && JSON.stringify(loc[C.id]) !== JSON.stringify(C) && !pos.tocando) { C = migrar(loc[C.id]); enviarCancion(); pintarTodo(); } }
+        if (traer && document.body.classList.contains("inicio")) { guardarTodas(loc); mostrarInicio(); }
+        else if (traer) { guardarTodas(loc); if (loc[C.id] && JSON.stringify(loc[C.id]) !== JSON.stringify(C) && !pos.tocando) { C = migrar(loc[C.id]); enviarCancion(); pintarTodo(); } }
         if (pendientes.size) api.subir();
         poner("ok");
       }, (e) => poner("error", e.code === "permission-denied" ? "Firestore ha rechazado el acceso" : e.message || String(e)));
@@ -1178,6 +1180,7 @@ $("#b-midi").onclick = async () => {
   aviso(midi.inputs.size ? `Teclado MIDI conectado (${[...midi.inputs.values()].map((i) => i.name).join(", ")}).` : "Permiso concedido. Conecta el teclado MIDI y toca: se detecta solo.", 5000);
 };
 function alMidi(ev) {
+  if (document.body.classList.contains("inicio")) return;
   const [st, n, vel] = ev.data, tipo = st & 0xF0;
   if (tipo !== 0x90 && tipo !== 0x80) return;
   const on = tipo === 0x90 && vel > 0;
@@ -1204,6 +1207,42 @@ if (dentro) {
   });
 }
 
+// ---------- Bienvenida ----------
+// La primera vez (o si no queda ninguna canción) Componer no abre nada: enseña qué es y tres caminos.
+// No se guarda ninguna canción hasta que se elige uno.
+function mostrarInicio() {
+  if (pos.tocando) parar();
+  document.body.classList.add("inicio");
+  const cont = $("#inicio"); cont.hidden = false; cont.innerHTML = "";
+  const tarjeta = (titulo, texto, accion, etiqueta) => el("button", { class: "tarjeta", onclick: accion }, etiqueta ? el("span", { class: "etq" }, etiqueta) : null, el("b", {}, titulo), el("small", {}, texto));
+  const empezar = (m, v) => () => abrir(nuevaCancion(m, v), "Canción nueva. Pulsa en la rejilla para poner la primera nota.");
+  const mias = Object.values(todas()).filter((c) => c && !c.borrada).sort((a, z) => (z.cambiada || 0) - (a.cambiada || 0));
+  $("#b-mis").style.display = mias.length ? "" : "none";
+  cont.append(...[
+    el("h2", { html: "<span>♫</span> Haz tu propia música de chip" }),
+    el("p", { class: "lema" }, "Escribe canciones para el Commodore 64, el Amstrad CPC, el ZX Spectrum, el Atari ST y la Game Boy, que suenan en sus chips de sonido. No hace falta saber música: todo se puede deshacer y se guarda solo."),
+    mias.length ? el("div", {}, el("h3", {}, "Seguir con tus canciones"),
+      el("div", { class: "tarjetas" }, mias.slice(0, 3).map((c) => tarjeta(c.titulo || "Sin título", NOMBRE_MAQ[c.maquina] + " · " + fecha(c.cambiada || c.creada), () => abrir(c)))),
+      mias.length > 3 ? el("div", { class: "otras" }, el("button", { class: "btn peq", onclick: misCanciones }, `Ver las ${mias.length}`)) : null) : null,
+    el("h3", {}, "Empezar una canción"),
+    el("div", { class: "tarjetas" },
+      tarjeta("Game Boy", "Cuatro voces: dos de pulso, una de onda y una de ruido solo para la batería. La más fácil.", empezar("gb", 0), "Para empezar"),
+      tarjeta("Commodore 64", "Tres voces del chip SID, con filtro y ondas que cambian: el sonido más rico.", empezar("sid", 0)),
+      tarjeta("Amstrad CPC", "Tres voces cuadradas y el bajo zumbador del chip AY.", empezar("ay", 0))),
+    el("div", { class: "otras" }, "También:",
+      el("button", { class: "btn peq", onclick: empezar("ay", 1) }, "ZX Spectrum 128"),
+      el("button", { class: "btn peq", onclick: empezar("ay", 2) }, "Atari ST"),
+      el("button", { class: "btn peq", onclick: empezar("sid", 1) }, "Commodore 64 con SID 8580")),
+    el("h3", {}, "Partir de una plantilla"),
+    el("div", { class: "tarjetas" }, PLANTILLAS.map((p) => tarjeta(p.nombre, NOMBRE_MAQ[p.maquina] + ". " + p.desc, () => abrir(p.crear(), `«${p.nombre}» abierta. Pulsa «▶ Canción» para oírla.`)))),
+    el("h3", {}, "Aprender"),
+    el("div", { class: "tarjetas" },
+      tarjeta("Primeros pasos", "Cinco lecciones de un par de minutos: melodía, ritmo, acordes, el pulso del C64 y la percusión.", primerosPasos),
+      el("a", { class: "tarjeta", href: "guia-componer.html#minimo", target: dentro ? "_top" : null, style: "text-decoration:none" }, el("b", {}, "Lo mínimo para empezar"), el("small", {}, "La primera página de la guía de Componer: tu primera canción en cinco minutos.")))].filter(Boolean));
+  window.scrollTo(0, 0);
+}
+function quitarInicio() { document.body.classList.remove("inicio"); $("#inicio").hidden = true; $("#b-mis").style.display = ""; }
+
 // ---------- Arranque ----------
 async function arrancar() {
   $("#osc").checked = localStorage.getItem("componer:osc") === "1";
@@ -1217,12 +1256,13 @@ async function arrancar() {
   const pedida = new URLSearchParams(location.search).get("abrir");
   if (!c && pedida && todas()[pedida]) c = todas()[pedida];
   if (!c) { const t = todas(), id = localStorage.getItem(ACTUAL); c = t[id] || Object.values(t).sort((a, z) => (z.cambiada || 0) - (a.cambiada || 0))[0]; }
-  if (!c) { c = PLANTILLAS[0].crear(); msg = "Te dejamos una plantilla para empezar: pulsa «▶ Canción» para oírla, o «Primeros pasos»."; }
-  C = migrar(c); if (!C.porVoz) C.porVoz = [];
-  ponerModo(localStorage.getItem("componer:modo") === "tracker"); pintarOctava();
+  const inicio = !c;
+  // Sin canciones: una canción en blanco por debajo (para que todo funcione), sin guardar, y la bienvenida encima.
+  C = migrar(c || nuevaCancion("gb")); if (!C.porVoz) C.porVoz = [];
+  ponerModo(!inicio && localStorage.getItem("componer:modo") === "tracker"); pintarOctava();
+  if (inicio) mostrarInicio();
+  else guardar(true);
   if (msg) aviso(msg, 6000);
-  if (!localStorage.getItem("componer:visto")) { localStorage.setItem("componer:visto", "1"); setTimeout(primerosPasos, 400); }
-  guardar(true);
   sync.arrancar();
 }
 arrancar();

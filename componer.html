@@ -102,6 +102,23 @@ dialog .pie { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14
 .lecc > b { display: block; margin-bottom: 4px; }
 #aviso { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--acento); border-radius: 10px; padding: 10px 16px; z-index: 50; max-width: 92vw; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
 #progreso { width: 100%; }
+/* Pantalla de bienvenida: la primera vez (y cuando no queda ninguna canción), en vez de una canción a medias. */
+body.inicio #transporte, body.inicio #explica, body.inicio #secciones, body.inicio #area, body.inicio #trk,
+body.inicio #titulo, body.inicio #maquina, body.inicio #b-mas, body.inicio #b-modo, body.inicio #b-nueva, body.inicio #b-plantillas, body.inicio #b-pasos { display: none !important; }
+body.inicio header { justify-content: flex-end; }
+body.inicio { overflow-y: auto; height: auto; min-height: 100%; }
+#inicio { max-width: 920px; width: 100%; margin: 0 auto; padding: 28px 18px 48px; }
+#inicio h2 { font: 700 clamp(26px, 5vw, 36px)/1.15 var(--mono); margin: 0 0 10px; }
+#inicio h2 span { color: var(--acento); }
+#inicio .lema { font-size: 18px; color: var(--suave); margin: 0 0 28px; max-width: 680px; }
+#inicio h3 { font-size: 13px; letter-spacing: .07em; text-transform: uppercase; color: var(--suave); margin: 26px 0 10px; }
+.tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.tarjeta { text-align: left; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 6px; color: var(--texto); }
+.tarjeta:hover { border-color: var(--acento); }
+.tarjeta b { font-size: 18px; }
+.tarjeta small { color: var(--suave); font-size: 14px; line-height: 1.4; }
+.tarjeta .etq { align-self: flex-start; font-size: 12px; font-weight: 700; color: #14122e; background: #9bd35a; border-radius: 999px; padding: 2px 9px; }
+#inicio .otras { margin-top: 10px; font-size: 14px; color: var(--suave); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 body.dentro header > a.icono:first-child, body.dentro header h1 { display: none; }
 /* Modo tracker */
 #trk { display: none; }
@@ -175,6 +192,7 @@ input.mal { border-color: var(--rojo) !important; }
   <button class="icono" id="b-pasos" title="Primeros pasos">Primeros pasos</button>
   <a class="icono" href="guia-componer.html" title="Guía de Componer: cómo hacer chipmusic" aria-label="Guía">?</a>
 </header>
+<section id="inicio" hidden aria-label="Bienvenida"></section>
 <div id="transporte">
   <button class="btn primario" id="tocar" title="Tocar la canción (barra espaciadora)">▶ Canción</button>
   <button class="btn" id="tocar-bloque" title="Tocar en bucle la sección que estás editando">▶ Sección</button>
