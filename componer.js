@@ -950,7 +950,7 @@ function desdeCompartido(txt) {
   return migrar(c);
 }
 async function compartir() {
-  const url = location.origin + location.pathname + "#c=" + await comprimir(paraCompartir(C));
+  const url = location.origin + location.pathname.replace(/componer\.html$/, "") + "#c=" + await comprimir(paraCompartir(C));
   try {
     if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ title: C.titulo, text: `«${C.titulo}», hecha con Componer`, url });
     else { await navigator.clipboard.writeText(url); aviso("Enlace copiado: quien lo abra tendrá la canción entera."); }
@@ -1205,6 +1205,21 @@ function alMidi(ev) {
   if (on) pulsar("midi" + n, nota, instVoz()); else levantar("midi" + n);
 }
 
+// ---------- Dentro del reproductor ----------
+// En la pestaña ♫ Componer del reproductor, esta página va dentro de un marco: sobran la flecha y
+// el logotipo, la guía se abre en la ventana entera y, al cambiar de pestaña, se para la música.
+const dentro = new URLSearchParams(location.search).has("dentro") && window.top !== window.self;
+if (dentro) {
+  document.body.classList.add("dentro");
+  $("header a[href='ayuda.html#componer']").target = "_top";
+  addEventListener("message", (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.t !== "parar") return;
+    if (pos.tocando) parar();
+    for (const k of [...teclasPulsadas.keys()]) levantar(k);
+    if (ctx && ctx.state === "running") ctx.suspend();
+  });
+}
+
 // ---------- Arranque ----------
 async function arrancar() {
   $("#osc").checked = localStorage.getItem("componer:osc") === "1";
@@ -1213,7 +1228,7 @@ async function arrancar() {
   if (location.hash.startsWith("#c=")) {
     try { c = desdeCompartido(await descomprimir(location.hash.slice(3))); msg = `«${c.titulo}» abierta desde un enlace y guardada en tus canciones.`; }
     catch (e) { msg = "El enlace no contiene una canción válida."; }
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(null, "", location.pathname + location.search);
   }
   if (!c) { const t = todas(), id = localStorage.getItem(ACTUAL); c = t[id] || Object.values(t).sort((a, z) => (z.cambiada || 0) - (a.cambiada || 0))[0]; }
   if (!c) { c = PLANTILLAS[0].crear(); msg = "Te dejamos una plantilla para empezar: pulsa «▶ Canción» para oírla, o «Primeros pasos»."; }

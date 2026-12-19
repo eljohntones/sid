@@ -523,13 +523,13 @@ function filaGrab(it, i) {
 function estadoMaquina() {
   const cpc = maquina === "cpc";
   document.body.classList.toggle("cpc", cpc);
-  $("titulo-maquina").textContent = cpc ? "CPC" : "SID";
-  $("cpc").setAttribute("aria-pressed", String(cpc));
-  $("cpc").title = cpc ? "Volver a la música del Commodore 64" : "Música del Amstrad CPC";
+  $("titulo-maquina").textContent = enComponer() ? "♫" : cpc ? "CPC" : "SID";
+  const pest = enComponer() ? "componer" : maquina;
+  document.querySelectorAll("#pestanas button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.p === pest)));
   $("azar").title = cpc ? "Un tema al azar del Amstrad" : "Un tema al azar de toda la colección";
   document.querySelector('#modos button[data-m="original"]').textContent = cpc ? "Solo emulados" : "Versiones";
   $("q").placeholder = cpc ? "Busca en el Amstrad…" : "Busca…";
-  $("guia").href = cpc ? "ayuda.html#amstrad" : "ayuda.html";
+  $("guia").href = enComponer() ? "ayuda.html#componer" : cpc ? "ayuda.html#amstrad" : "ayuda.html";
   $("radio-musico").placeholder = cpc ? "Por ejemplo: Whittaker, Brooke" : "Por ejemplo: Hubbard, Galway";
   // En el móvil se ve solo el número; el resto, en pantallas anchas (y en el «?»).
   const recuento = (n, de) => n.toLocaleString("es-ES") + ` temas<span class="largo"> ${de}</span>`;
@@ -1377,6 +1377,7 @@ async function compartir() {
 }
 function abrirCompartido() {
   const m = /[#&]t=([^&]+)(?:&s=(\d+))?/.exec(location.hash); if (!m) return;
+  if (enComponer()) { salirComponer(); estadoMaquina(); }   // un enlace a un tema lleva al reproductor
   const p = decodeURI(m[1]);
   if (esCpc(p)) {
     if (!cpcCat) { cargarCpc(); return; }
@@ -1599,7 +1600,45 @@ document.addEventListener("click", (e) => {
   if ($("dlg-ficha").open) $("dlg-ficha").close();
   pintar(); $("lista").scrollTop = 0;
 });
-$("cpc").onclick = () => cambiarMaquina(maquina === "cpc" ? "c64" : "cpc");
+// ---------- Pestañas: C64, CPC y Componer ----------
+// Componer vive en su propia página (componer.html) y aquí se muestra dentro de un marco,
+// que se carga la primera vez que se abre la pestaña y luego se conserva.
+function enComponer() { return document.body.classList.contains("componer"); }
+function altoCabecera() { document.body.style.setProperty("--alto-cab", Math.ceil(document.querySelector("header").getBoundingClientRect().bottom) + "px"); }
+function entrarComponer(hash) {
+  if (reproduciendo) alternar();   // lo que sonaba en el reproductor se pausa
+  let marco = $("componer-marco");
+  if (!marco) {
+    marco = document.createElement("iframe");
+    marco.id = "componer-marco"; marco.title = "Componer"; marco.allow = "midi; clipboard-write";
+    marco.src = "componer.html?dentro=1" + (hash || "");
+    document.body.append(marco);
+  } else if (hash) marco.src = "componer.html?dentro=1" + hash;
+  document.body.classList.add("componer");
+  altoCabecera(); guardar("pestana", "componer"); estadoMaquina();
+  marco.focus();
+}
+function salirComponer() {
+  if (!enComponer()) return;
+  document.body.classList.remove("componer");
+  const marco = $("componer-marco");
+  if (marco) marco.contentWindow.postMessage({ t: "parar" }, location.origin);
+  guardar("pestana", "reproductor");
+}
+document.querySelectorAll("#pestanas button").forEach((b) => (b.onclick = () => {
+  const p = b.dataset.p;
+  if (p === "componer") return entrarComponer();
+  salirComponer();
+  if (p !== maquina) cambiarMaquina(p); else estadoMaquina();
+}));
+addEventListener("resize", () => { if (enComponer()) altoCabecera(); });
+// Los enlaces a canciones de Componer (#c=…) se abren en su pestaña.
+function abrirCancionCompartida() {
+  if (!location.hash.startsWith("#c=")) return false;
+  const h = location.hash; history.replaceState(null, "", location.pathname + location.search);
+  entrarComponer(h); return true;
+}
+addEventListener("hashchange", abrirCancionCompartida);
 $("fuentes").onclick = () => { pintarFuentes(); $("dlg-fuentes").showModal(); };
 $("r-play").onclick = alternar;
 const abrirFicha = () => { if (!ajustes.ficha || matchMedia("(min-width: 1000px)").matches) return; const c = $("dlg-cuerpo"); c.dataset.grab = ""; c.innerHTML = c.dataset.pendiente || ""; c.dataset.html = c.innerHTML; $("dlg-ficha").showModal(); };
@@ -1675,11 +1714,12 @@ $("borrar-temas").onclick = async () => {
 };
 $("lento").onclick = () => { $("motor").value = "sidlite"; $("motor").onchange({ stopPropagation() {} }); };
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, select, textarea")) return;
+  if (e.target.matches("input, select, textarea") || enComponer()) return;
   if (e.code === "Space") { e.preventDefault(); alternar(); }
 });
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 if (maquina === "cpc") { cargarCpc(); portadaCpc({ titulo: "" }); }
 estadoMaquina(); pintar(); tic(); sync.arrancar();
+if (!abrirCancionCompartida() && leer("pestana", "") === "componer" && !/[#&]t=/.test(location.hash)) entrarComponer();
 cargarCatalogo().then(cargarStil).then(cargarIndice);
