@@ -16,38 +16,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Descargar Project AY
-        timeout-minutes: 15
+      - name: Descargar música YM de Amstrad (Genesis8bit)
+        timeout-minutes: 10
         run: |
-          mkdir -p /tmp/pay/x && cd /tmp/pay/x
-          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-          for base in https://worldofspectrum.net/pub/sinclair/music/ay https://spectrumcomputing.co.uk/pub/sinclair/music/ay https://www.worldofspectrum.org/pub/sinclair/music/ay; do
-            for d in cpc-games cpc-demos; do
-              code=$(curl -sS -L -A "$UA" --connect-timeout 20 --max-time 60 -o "lista-$d.html" -w '%{http_code}' "$base/$d/" || echo err)
-              echo "$base/$d/ -> $code ($(wc -c < "lista-$d.html" 2>/dev/null) bytes)"
-              head -c 400 "lista-$d.html" 2>/dev/null | tr '\n' ' '; echo
-              grep -oE 'href="[^"]+\.zip"' "lista-$d.html" 2>/dev/null | sed 's/href="//;s/"$//' | sort -u > "z-$d.txt" || true
-              echo "zips: $(wc -l < "z-$d.txt")"
-              if [ -s "z-$d.txt" ]; then
-                mkdir -p "$d"
-                while read -r z; do
-                  case "$z" in http*) u="$z";; /*) u="$(echo "$base" | grep -oE '^https://[^/]+')$z";; *) u="$base/$d/$z";; esac
-                  curl -sS -L -A "$UA" --connect-timeout 20 --max-time 60 -o "$d/$(basename "$z" | sed 's/%20/ /g')" "$u" || echo "fallo $u"
-                done < "z-$d.txt"
-              fi
-            done
-            [ -n "$(find . -name '*.zip' -path './cpc-*' | head -1)" ] && break
+          rm -rf prueba/ay prueba/ym && mkdir -p /tmp/ym prueba/ym && cd /tmp/ym
+          for z in cpcmuseu.zip cpctune.zip; do
+            code=$(curl -sS -L --connect-timeout 20 --max-time 300 -o "$z" -w '%{http_code}' "https://www.genesis8bit.fr/frontend/music/$z" || echo err)
+            echo "$z -> $code ($(wc -c < "$z") bytes)"
+            mkdir -p "${z%.zip}" && (unzip -q -o "$z" -d "${z%.zip}" || 7z x -y -o"${z%.zip}" "$z" >/dev/null || echo "no descomprime $z")
           done
-          find . -name '*.zip' -path './cpc-*' | wc -l
-          find . -path './cpc-*' -name '*.zip' -print0 | while IFS= read -r -d '' z; do unzip -q -o "$z" -d "$(dirname "$z")" && rm "$z"; done
-          find . -type f -iname '*.ay' | wc -l
-      - name: Guardar los temas de Amstrad en la rama
-        run: |
-          rm -rf prueba/ay && mkdir -p prueba/ay
-          cd /tmp/pay/x
-          find . -type f -iname '*.ay' | while read -r f; do mkdir -p "$GITHUB_WORKSPACE/prueba/ay/$(dirname "$f")"; cp "$f" "$GITHUB_WORKSPACE/prueba/ay/$f"; done
-          find "$GITHUB_WORKSPACE/prueba/ay" -type f | wc -l
-          du -sh "$GITHUB_WORKSPACE/prueba/ay"
+          find . -type f ! -name '*.zip' | sed 's/.*\.//' | sort | uniq -c
+          find . -type f -iname '*.ym' -exec cp {} "$GITHUB_WORKSPACE/prueba/ym/" \;
+          ls "$GITHUB_WORKSPACE/prueba/ym" | wc -l; du -sh "$GITHUB_WORKSPACE/prueba/ym"
       - uses: mymindstorm/setup-emsdk@v14
       - name: Compilar Game Music Emu para el navegador
         run: |
@@ -59,11 +39,22 @@ jobs:
           find . -name '*.a' -o -name '*.so*' | head
           LIB=$(find . -name 'libgme*.a' | head -1); echo "LIB=$LIB"
           mkdir -p "$GITHUB_WORKSPACE/prueba/gme"
-          emcc -O3 "$LIB" -o "$GITHUB_WORKSPACE/prueba/gme/gme.js" \
+          em++ -O3 "$LIB" -o "$GITHUB_WORKSPACE/prueba/gme/gme.js" \
             -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 \
             -sEXPORTED_FUNCTIONS=_gme_open_data,_gme_start_track,_gme_play,_gme_track_count,_gme_track_info,_gme_free_info,_gme_delete,_gme_track_ended,_gme_mute_voices,_gme_tell,_gme_set_fade,_malloc,_free \
             -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16,HEAP32,getValue,UTF8ToString
           ls -la "$GITHUB_WORKSPACE/prueba/gme"
+      - name: Compilar ST-Sound (YM) para el navegador
+        run: |
+          set -x
+          git clone --depth 1 https://github.com/arnaud-carre/StSound /tmp/sts
+          mkdir -p "$GITHUB_WORKSPACE/prueba/stsound"
+          cd /tmp/sts/StSoundLibrary
+          em++ -O3 -w -I. *.cpp LZH/*.cpp -o "$GITHUB_WORKSPACE/prueba/stsound/stsound.js" \
+            -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 \
+            -sEXPORTED_FUNCTIONS=_ymMusicCreateWithRate,_ymMusicLoadMemory,_ymMusicCompute,_ymMusicGetInfo,_ymMusicDestroy,_ymMusicPlay,_ymMusicSetLoopMode,_ymMusicGetLastError,_ymMusicSeek,_ymMusicGetRegister,_malloc,_free \
+            -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16,HEAP32,getValue,UTF8ToString
+          ls -la "$GITHUB_WORKSPACE/prueba/stsound"
       - name: Subir a la rama
         run: |
           git config user.name "github-actions[bot]"; git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
