@@ -1,0 +1,23 @@
+# Prueba temporal: ¿deja KHInsider mostrar sus páginas dentro de otra web (iframe)?
+name: Prueba KHInsider
+on:
+  push:
+    branches: [prueba-amstrad]
+    paths: [.github/workflows/prueba-khinsider.yml]
+permissions:
+  contents: read
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cabeceras del álbum y de una pista
+        run: |
+          A="https://downloads.khinsider.com/game-soundtracks/album/the-complete-amstrad-tunes-gamerip-1984-to-1994"
+          curl -sS -L --max-time 60 -D cab-album.txt -o album.html "$A"; echo "== Álbum: $(wc -c < album.html) bytes"
+          grep -iE "^HTTP|x-frame-options|content-security-policy|frame-ancestors|server:|cf-" cab-album.txt
+          P=$(grep -oE 'href="/game-soundtracks/album/the-complete-amstrad-tunes-gamerip-1984-to-1994/[^"]+"' album.html | head -1 | sed 's/href="//;s/"$//')
+          echo "== Pista: $P"
+          curl -sS -L --max-time 60 -D cab-pista.txt -o pista.html "https://downloads.khinsider.com$P"; echo "$(wc -c < pista.html) bytes"
+          grep -iE "^HTTP|x-frame-options|content-security-policy|frame-ancestors" cab-pista.txt
+          echo "== Reproductor en la pista:"; grep -oE '<audio[^>]*>|id="audio"[^>]*' pista.html | head -3
+          grep -ciE "if *\(top *!==? *self|window\.top|top\.location" pista.html album.html || true
