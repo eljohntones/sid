@@ -64,7 +64,7 @@ a { color: var(--vivo); }
 <nav class="indice" aria-label="Apartados de la guía">
   <a href="#empezar">Empezar</a><a href="#pantalla">La pantalla</a><a href="#buscar">Buscar</a><a href="#explorar">Explorar</a>
   <a href="#listas">Mis listas</a><a href="#archivos">Mis archivos</a><a href="#reproductor">El reproductor</a><a href="#voces">Voces</a>
-  <a href="#radio">Radio y azar</a><a href="#ficha">Ficha del juego</a><a href="#amstrad">Amstrad CPC</a><a href="#ajustes">Ajustes</a><a href="#sincronizar">Sincronizar</a>
+  <a href="#radio">Radio y azar</a><a href="#ficha">Ficha del juego</a><a href="#amstrad">Amstrad CPC</a><a href="#fuentes">De dónde sale la música</a><a href="#ajustes">Ajustes</a><a href="#sincronizar">Sincronizar</a>
   <a href="#instalar">Instalar</a><a href="#problemas">Si algo falla</a><a href="#glosario">Palabras raras</a>
 </nav>
 
@@ -80,7 +80,7 @@ a { color: var(--vivo); }
 <h2 id="pantalla">La pantalla, de arriba abajo</h2>
 <dl>
   <dt>Cabecera</dt>
-  <dd>Muestra cuántos temas tiene la colección y cinco botones: <b>CPC</b> cambia a la música del Amstrad CPC (y vuelta al Commodore 64), <b>🎲</b> pone un tema al azar, <b>📻</b> abre la radio, <b>⚙</b> abre los ajustes y <b>?</b> abre esta guía.</dd>
+  <dd>Muestra cuántos temas tiene la colección, con un pequeño <b>?</b> al lado que explica de dónde sale la música de la máquina que estás escuchando y enlaza a sus fuentes, y cinco botones: <b>CPC</b> cambia a la música del Amstrad CPC (y vuelta al Commodore 64), <b>🎲</b> pone un tema al azar, <b>📻</b> abre la radio, <b>⚙</b> abre los ajustes y <b>?</b> abre esta guía.</dd>
   <dt>Pestañas</dt>
   <dd><b>Buscar</b>, <b>Explorar</b>, <b>Mis listas</b> y <b>Mis archivos</b>. Cada una se explica más abajo.</dd>
   <dt>La lista</dt>
@@ -197,6 +197,23 @@ a { color: var(--vivo); }
   <dt>Lo demás, igual</dt>
   <dd>Favoritos, listas, historial, radio, temporizador, compartir y WAV funcionan igual, y una misma lista puede mezclar temas de las dos máquinas. Los ajustes de chip, emulación y filtro solo afectan al Commodore 64, y <b>Mis archivos</b> abre solo archivos .sid.</dd>
 </dl>
+
+<h2 id="fuentes">De dónde sale la música</h2>
+<p>El reproductor no guarda la música: la descarga de sus archivos originales al escucharla. También lo explica el <b>?</b> junto al recuento de temas, según la máquina que estés escuchando.</p>
+<h3>Commodore 64</h3>
+<ul>
+  <li><b>Música:</b> la <a href="https://www.hvsc.c64.org/" target="_blank" rel="noopener">High Voltage SID Collection (HVSC)</a>, con sus listas de duraciones (Songlengths) y de versiones (STIL).</li>
+  <li><b>Sonido:</b> <a href="https://github.com/libsidplayfp/libsidplayfp" target="_blank" rel="noopener">libsidplayfp</a>, preparado para el navegador por <a href="https://github.com/chrisgleissner/libsidplayfp-wasm" target="_blank" rel="noopener">libsidplayfp-wasm</a>.</li>
+  <li><b>Carátulas:</b> <a href="https://github.com/libretro-thumbnails/Commodore_-_64" target="_blank" rel="noopener">libretro-thumbnails</a>.</li>
+</ul>
+<h3>Amstrad CPC</h3>
+<ul>
+  <li><b>Música emulada:</b> <a href="https://github.com/cpcepower/CPCMix" target="_blank" rel="noopener">CPCMix</a>, de Megachur, y la colección YM de CPCMuseum que reúne <a href="https://www.genesis8bit.fr/frontend/music.php" target="_blank" rel="noopener">Genesis8bit</a>.</li>
+  <li><b>Grabaciones:</b> el álbum <a href="https://downloads.khinsider.com/game-soundtracks/album/the-complete-amstrad-tunes-gamerip-1984-to-1994" target="_blank" rel="noopener">«The Complete Amstrad Tunes» de KHInsider</a>.</li>
+  <li><b>Sonido:</b> el procesador lo imita <a href="https://github.com/superzazu/z80" target="_blank" rel="noopener">z80</a> y el chip AY, <a href="https://github.com/true-grue/ayumi" target="_blank" rel="noopener">ayumi</a>.</li>
+  <li><b>Carátulas:</b> <a href="https://github.com/libretro-thumbnails/Amstrad_-_CPC" target="_blank" rel="noopener">libretro-thumbnails</a>.</li>
+</ul>
+<p>En las dos máquinas, el año, la editora y la descripción de los juegos salen de <a href="https://www.wikipedia.org/" target="_blank" rel="noopener">Wikipedia</a> y <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>.</p>
 
 <h2 id="ajustes">Ajustes (⚙)</h2>
 <dl>

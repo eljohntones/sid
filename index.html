@@ -24,7 +24,11 @@ button { cursor: pointer; }
 header { padding: max(14px, env(safe-area-inset-top)) 16px 8px; display: flex; align-items: center; gap: 12px; }
 header h1 { margin: 0; font: 700 22px/1 var(--mono); letter-spacing: .02em; }
 header h1 span { color: var(--acento); }
-#estado { color: var(--suave); font-size: 13px; flex: 1; }
+#estado-caja { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+#estado { color: var(--suave); font-size: 13px; min-width: 0; }
+.fuentes { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--linea); background: none; color: var(--suave); font: 700 13px var(--mono); padding: 0; }
+.fuentes:hover { border-color: var(--acento); color: var(--texto); }
+#dlg-fuentes dl { margin: 8px 0; } #dlg-fuentes dt { font-weight: 600; margin-top: 10px; } #dlg-fuentes dd { margin: 2px 0 0; color: var(--suave); font-size: 14px; }
 .icono { background: none; border: 1px solid var(--linea); border-radius: 10px; height: 38px; min-width: 38px; padding: 0 10px; }
 .icono:hover { border-color: var(--acento); }
 a.icono { display: inline-flex; align-items: center; justify-content: center; color: var(--texto); text-decoration: none; font-weight: 700; }
@@ -130,7 +134,7 @@ body.cpc #modos button.on, body.cpc li.on .play, body.cpc #r-play, body.cpc .min
 ul.pistas { list-style: none; padding: 0; margin: 8px 0; font-size: 14px; }
 ul.pistas li { padding: 4px 0; }
 ul.pistas a { color: var(--vivo); }
-@media (max-width: 440px) { header { gap: 6px; padding-left: 12px; padding-right: 12px; } #estado { font-size: 11px; } .icono { min-width: 36px; padding: 0 8px; } }
+@media (max-width: 440px) { header { gap: 6px; padding-left: 12px; padding-right: 12px; } #estado { font-size: 11px; } .fuentes { width: 24px; height: 24px; } #estado .largo { display: none; } .icono { min-width: 36px; padding: 0 8px; } }
 #cabecera:empty { display: none; }
 .cab { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
 .cab h2 { margin: 0 0 4px; font-size: 19px; }
@@ -166,7 +170,7 @@ dialog { max-height: 88vh; overflow-y: auto; }
 <body>
 <header>
   <h1><span>▚</span> <b id="titulo-maquina">SID</b></h1>
-  <div id="estado">Cargando…</div>
+  <div id="estado-caja"><span id="estado">Cargando…</span><button class="fuentes" id="fuentes" type="button" title="De dónde sale la música" aria-label="De dónde sale la música">?</button></div>
   <button class="icono" id="cpc" aria-pressed="false" title="Música del Amstrad CPC" aria-label="Amstrad CPC">CPC</button>
   <button class="icono" id="azar" title="Un tema al azar de toda la colección" aria-label="Tema al azar">🎲</button>
   <button class="icono" id="radio" title="Radio: temas al azar sin parar" aria-label="Radio">📻</button>
@@ -224,6 +228,8 @@ dialog { max-height: 88vh; overflow-y: auto; }
 <input type="file" id="archivo-m3u" accept=".m3u,.m3u8,audio/x-mpegurl,text/plain" hidden>
 
 <dialog id="dlg-ficha" aria-label="Ficha del juego"><div id="dlg-cuerpo" class="ficha"></div><form method="dialog"><button>Cerrar</button></form></dialog>
+
+<dialog id="dlg-fuentes" aria-label="De dónde sale la música"><div id="fuentes-cuerpo"></div><form method="dialog"><button>Cerrar</button></form></dialog>
 
 <dialog id="dlg-lista" aria-label="Añadir a una lista">
   <h2>Añadir a una lista</h2>

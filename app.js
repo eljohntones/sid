@@ -529,9 +529,36 @@ function estadoMaquina() {
   $("azar").title = cpc ? "Un tema al azar del Amstrad" : "Un tema al azar de toda la colección";
   document.querySelector('#modos button[data-m="original"]').textContent = cpc ? "Solo emulados" : "Versiones";
   $("q").placeholder = cpc ? "Busca en el Amstrad…" : "Busca…";
+  $("guia").href = cpc ? "ayuda.html#amstrad" : "ayuda.html";
   $("radio-musico").placeholder = cpc ? "Por ejemplo: Whittaker, Brooke" : "Por ejemplo: Hubbard, Galway";
-  if (cpc) $("estado").textContent = cpcCat ? cpcCat.temas.toLocaleString("es-ES") + " temas del Amstrad" : "Cargando el Amstrad…";
-  else $("estado").textContent = paths.length ? paths.length.toLocaleString("es-ES") + " temas de la HVSC" : "Cargando…";
+  // En el móvil se ve solo el número; el resto, en pantallas anchas (y en el «?»).
+  const recuento = (n, de) => n.toLocaleString("es-ES") + ` temas<span class="largo"> ${de}</span>`;
+  if (cpc) $("estado").innerHTML = cpcCat ? recuento(cpcCat.temas, "del Amstrad") : "Cargando…";
+  else $("estado").innerHTML = paths.length ? recuento(paths.length, "de la HVSC") : "Cargando…";
+}
+// «?» junto al recuento: de dónde sale la música de cada máquina, con enlace a cada fuente.
+const enlace = (url, txt) => `<a href="${url}" target="_blank" rel="noopener">${txt} ↗</a>`;
+function pintarFuentes() {
+  const cpc = maquina === "cpc";
+  $("fuentes-cuerpo").innerHTML = cpc ? `
+    <h2>De dónde sale la música del Amstrad</h2>
+    <dl>
+      <dt>Música emulada: CPCMix</dt><dd>La mayoría de los temas son los programas de música originales de cada juego o demo, extraídos uno a uno por Megachur desde 2006 en ${enlace("https://github.com/cpcepower/CPCMix", "CPCMix")}. Cada tema se descarga de ese repositorio al escucharlo.</dd>
+      <dt>Música emulada: colección YM de CPCMuseum</dt><dd>Unos 170 juegos que no están en CPCMix salen de los archivos YM de CPCMuseum (cpcmuseu.zip y cpctune.zip) que reúne ${enlace("https://www.genesis8bit.fr/frontend/music.php", "Genesis8bit")}.</dd>
+      <dt>Grabaciones MP3: KHInsider</dt><dd>Los juegos sin versión emulada enlazan a su grabación en el álbum ${enlace("https://downloads.khinsider.com/game-soundtracks/album/the-complete-amstrad-tunes-gamerip-1984-to-1994", "«The Complete Amstrad Tunes» de KHInsider")}, que se escucha en su web.</dd>
+      <dt>Cómo suena</dt><dd>El procesador del Amstrad lo imita ${enlace("https://github.com/superzazu/z80", "z80 de superzazu")} y el chip de sonido AY-3-8912, ${enlace("https://github.com/true-grue/ayumi", "ayumi de Peter Sovietov")}.</dd>
+      <dt>Carátulas y fichas</dt><dd>Carátulas, pantallas y capturas de ${enlace("https://github.com/libretro-thumbnails/Amstrad_-_CPC", "libretro-thumbnails")}; año, editora y descripción de ${enlace("https://www.wikipedia.org/", "Wikipedia")} y ${enlace("https://www.wikidata.org/", "Wikidata")}.</dd>
+    </dl>
+    <p><a href="ayuda.html#fuentes">Más en la guía</a></p>` : `
+    <h2>De dónde sale la música del Commodore 64</h2>
+    <dl>
+      <dt>Música: High Voltage SID Collection</dt><dd>Los más de 61.000 temas son los de la ${enlace("https://www.hvsc.c64.org/", "High Voltage SID Collection (HVSC)")}, el archivo que mantienen voluntarios desde los años noventa. Cada tema se descarga de su web al escucharlo.</dd>
+      <dt>Duraciones y versiones</dt><dd>La duración de cada tema sale de la lista Songlengths de la HVSC, y qué temas versionan canciones de otros autores, de su lista STIL.</dd>
+      <dt>Año y editora</dt><dd>De los datos que trae cada archivo SID.</dd>
+      <dt>Cómo suena</dt><dd>El Commodore 64 y su chip SID los imita ${enlace("https://github.com/libsidplayfp/libsidplayfp", "libsidplayfp")}, preparado para el navegador por ${enlace("https://github.com/chrisgleissner/libsidplayfp-wasm", "libsidplayfp-wasm")}.</dd>
+      <dt>Carátulas y fichas</dt><dd>Carátulas y pantallas de título de ${enlace("https://github.com/libretro-thumbnails/Commodore_-_64", "libretro-thumbnails")}; año, editora y descripción de ${enlace("https://www.wikipedia.org/", "Wikipedia")} y ${enlace("https://www.wikidata.org/", "Wikidata")}.</dd>
+    </dl>
+    <p><a href="ayuda.html#fuentes">Más en la guía</a></p>`;
 }
 function cambiarMaquina(m) {
   if (m === maquina) return;
@@ -1573,6 +1600,7 @@ document.addEventListener("click", (e) => {
   pintar(); $("lista").scrollTop = 0;
 });
 $("cpc").onclick = () => cambiarMaquina(maquina === "cpc" ? "c64" : "cpc");
+$("fuentes").onclick = () => { pintarFuentes(); $("dlg-fuentes").showModal(); };
 $("r-play").onclick = alternar;
 const abrirFicha = () => { if (!ajustes.ficha || matchMedia("(min-width: 1000px)").matches) return; const c = $("dlg-cuerpo"); c.dataset.grab = ""; c.innerHTML = c.dataset.pendiente || ""; c.dataset.html = c.innerHTML; $("dlg-ficha").showModal(); };
 $("r-portada").onclick = abrirFicha;
