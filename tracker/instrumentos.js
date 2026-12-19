@@ -8,7 +8,7 @@
 //   ruido  AY: periodo de ruido; Game Boy: registro NR43
 //   adsr, pulso, filtro (SID) · env (Game Boy: volumen, sube, ritmo) · ondaGB (32 pasos)
 // Un bucle b indica desde qué paso se repite la tabla (sin b, se queda en el último valor).
-import { TRIANGULO } from "./secuenciador.js";
+import { TRIANGULO, migrar } from "./secuenciador.js";
 
 const T = (...v) => ({ v });
 const B = (b, ...v) => ({ v, b });
@@ -116,10 +116,10 @@ export function nuevaCancion(maquina = "sid", variante = 0) {
   else porVoz = [idx("Solista"), idx("Bajo"), idx("Bombo")];
   const modos = maquina === "gb" ? ["notas", "notas", "notas", "bateria"] : ["notas", "notas", "bateria"];
   return {
-    v: 1, id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    v: 2, id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     titulo: "Sin título", autor: "", maquina, variante,
     velocidad: maquina === "gb" ? 7 : 6, swing: false, filas: 32,
-    instrumentos: inst, bloques: [bloqueVacio(voces, 32, "A")], orden: [0], bucle: 0,
+    instrumentos: inst, patrones: Array.from({ length: voces }, () => [Array(32).fill(null)]), orden: [Array(voces).fill(0)], bucle: 0,
     escala: { tonica: 0, tipo: "mayor" }, porVoz, modos,
     creada: Date.now(), cambiada: Date.now(),
   };
@@ -281,6 +281,9 @@ export const PLANTILLAS = [
     },
   },
 ];
+
+// Las plantillas se escriben como secciones con todas las voces (formato 1) y se pasan al 2.
+for (const p of PLANTILLAS) { const crear = p.crear; p.crear = () => { const c = crear(); if (c.bloques) { c.v = 1; delete c.patrones; } return migrar(c); }; }
 
 export const ESCALAS = {
   mayor: [0, 2, 4, 5, 7, 9, 11], menor: [0, 2, 3, 5, 7, 8, 10], pentatonica: [0, 2, 4, 7, 9],

@@ -2,7 +2,7 @@
 // secuenciador. Genera el audio a trozos pequeños, a petición de la salida de audio
 // (tracker/salida.js), para que las notas que se tocan a mano suenen enseguida.
 import crear from "./vendor/tracker/motor.js";
-import { Secuenciador, MAQUINAS, CODIGO_MAQUINA } from "./tracker/secuenciador.js";
+import { Secuenciador, CODIGO_MAQUINA, hzDe, migrar } from "./tracker/secuenciador.js";
 
 const listo = crear();
 let M = null, seq = null, cancion = null, rate = 44100, maq = null;
@@ -10,6 +10,7 @@ let porTick = 882, falta = 0, acum = 0, buf = 0, bufN = 0, osc = false, numVoces
 let cola = Promise.resolve();
 
 function configurar(c) {
+  migrar(c);
   const clave = c.maquina + ":" + (c.variante || 0);
   if (clave !== maq) {
     numVoces = M._motor_configurar(CODIGO_MAQUINA[c.maquina], rate, c.variante || 0);
@@ -19,7 +20,7 @@ function configurar(c) {
     falta = 0;
   } else seq.cargar(c);
   seq.silenciar(c.silencios || 0);
-  porTick = rate / MAQUINAS[c.maquina].hz;
+  porTick = rate / hzDe(c);
   cancion = c;
 }
 
