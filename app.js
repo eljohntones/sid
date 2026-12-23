@@ -583,7 +583,7 @@ function cambiarMaquina(m) {
   if (m === maquina) return;
   maquina = m; guardar("maquina", m); compartido = null;
   if (m === "cpc") { cargarCpc(); portadaCpc({ titulo: "" }); }
-  estadoMaquina(); pintar(); $("lista").scrollTop = 0;
+  estadoMaquina(); pintar(); $("rollo").scrollTop = 0;
 }
 function pintarBusquedaCpc() {
   const q = norm($("q").value.trim());
@@ -640,9 +640,9 @@ function pintarCarpetaCpc() {
   }
   ultimaLista = [];
   let gs = [...grupos];
-  const filtro = norm(($("filtro-cpc") || {}).value || "");
+  const filtro = norm(textoFiltro);
   if (tipo === "e" || tipo === "m") {
-    $("cabecera").innerHTML = `<div class="barra" style="padding:0"><input id="filtro-cpc" type="search" placeholder="${tipo === "e" ? "Filtrar editoras y grupos…" : "Filtrar músicos…"}" value="${esc(filtro)}" style="flex:1;background:var(--panel);border:1px solid var(--linea);border-radius:10px;padding:8px 12px;color:var(--texto)"></div>`;
+    $("cabecera").innerHTML = `<div class="barra" style="padding:0"><input id="filtro-cpc" type="search" placeholder="${tipo === "e" ? "Filtrar editoras y grupos…" : "Filtrar músicos…"}" value="${esc(textoFiltro)}" style="flex:1;background:var(--panel);border:1px solid var(--linea);border-radius:10px;padding:8px 12px;color:var(--texto)"></div>`;
     $("filtro-cpc").oninput = () => { const pos = $("filtro-cpc").selectionStart; pintar(); const f = $("filtro-cpc"); f.focus(); f.setSelectionRange(pos, pos); };
     gs = gs.filter(([g]) => !filtro || norm(g).includes(filtro)).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   } else gs.sort((a, b) => String(a[0]).localeCompare(String(b[0]), "es", { numeric: true }));
@@ -699,11 +699,15 @@ function pintarLista(items, vacio, secciones, opc) {
   const titulo = (i) => (secciones || []).filter((s) => s.at === i).map((s) => `<li class="seccion">${s.texto}</li>`).join("");
   $("lista").innerHTML = items.length ? items.map((it, i) => titulo(i) + fila(it, i, opc)).join("") : `<li class="vacio">${vacio}</li>`;
 }
+let textoFiltro = "", sitioFiltro = "";
 function pintar() {
   document.querySelectorAll("#vistas button").forEach((b) => b.classList.toggle("on", b.dataset.v === vista));
   $("buscador").hidden = vista !== "buscar";
   document.querySelectorAll("#modos button").forEach((b) => b.classList.toggle("on", b.dataset.m === modo));
   $("ruta").hidden = vista !== "explorar";
+  // Lo escrito en «Filtrar…» se recoge antes de vaciar la cabecera, y solo vale para la misma pantalla.
+  const campoF = $("filtro-cpc") || $("filtro-ed"), dondeF = maquina + "|" + vista + "|" + carpeta;
+  textoFiltro = campoF && dondeF === sitioFiltro ? campoF.value : ""; sitioFiltro = dondeF;
   $("cabecera").innerHTML = "";
   if (vista === "buscar") return maquina === "cpc" ? pintarBusquedaCpc() : pintarBusqueda();
   if (vista === "explorar") return maquina === "cpc" ? pintarCarpetaCpc() : pintarCarpeta();
@@ -831,10 +835,10 @@ function pintarVirtual() {
   $("ruta").innerHTML = raiz + `<button data-c="#e/">Por editora</button>` + (g ? " › " + esc(nombreEditora(g)) : "");
   if (g) return pintarLista(g.items.slice().sort((a, b) => (anyoDe(a.p) || 9999) - (anyoDe(b.p) || 9999) || tituloDe(a.p).localeCompare(tituloDe(b.p))), "");
   ultimaLista = [];
-  const filtro = norm(($("filtro-ed") || {}).value || "");
+  const filtro = norm(textoFiltro);
   const todas = [...editoras].sort((a, b) => b[1].items.length - a[1].items.length || nombreEditora(a[1]).localeCompare(nombreEditora(b[1])));
   const vistas = (filtro ? todas.filter(([key]) => key.includes(filtro)) : todas).slice(0, 400);
-  $("cabecera").innerHTML = `<div class="barra" style="padding:0"><input id="filtro-ed" type="search" placeholder="Filtrar editoras y grupos…" value="${esc(filtro)}" style="flex:1;background:var(--panel);border:1px solid var(--linea);border-radius:10px;padding:8px 12px;color:var(--texto)"></div>`;
+  $("cabecera").innerHTML = `<div class="barra" style="padding:0"><input id="filtro-ed" type="search" placeholder="Filtrar editoras y grupos…" value="${esc(textoFiltro)}" style="flex:1;background:var(--panel);border:1px solid var(--linea);border-radius:10px;padding:8px 12px;color:var(--texto)"></div>`;
   $("filtro-ed").oninput = () => { const pos = $("filtro-ed").selectionStart; pintar(); const f = $("filtro-ed"); f.focus(); f.setSelectionRange(pos, pos); };
   $("lista").innerHTML = vistas.map(([key, v]) =>
     `<li class="dir" data-c="#e/${esc(key)}/"><span>🏷️</span><div class="txt"><b>${esc(nombreEditora(v))}</b><small>${v.items.length.toLocaleString("es-ES")} temas</small></div></li>`).join("")
@@ -1438,7 +1442,7 @@ if ("mediaSession" in navigator) {
   ms.setActionHandler("previoustrack", () => anterior());
   try { ms.setActionHandler("seekto", (d) => saltar(d.seekTime)); } catch (e) {}
 }
-function repintarFilas() { const y = $("lista").scrollTop; if (vista === "explorar" && /^#e\//.test(carpeta) && carpeta.length <= 3) return; pintar(); $("lista").scrollTop = y; }
+function repintarFilas() { const y = $("rollo").scrollTop; if (vista === "explorar" && /^#e\//.test(carpeta) && carpeta.length <= 3) return; pintar(); $("rollo").scrollTop = y; }
 function avisar(txt) { const a = $("aviso"); a.hidden = false; a.textContent = txt; a.classList.toggle("info", !/^No |^La radio no|^Ningún/.test(txt)); clearTimeout(avisar.t); avisar.t = setTimeout(() => { if (paths.length) a.hidden = true; }, 8000); }
 function alternarFav(p, s) {
   s = s || 0;
@@ -1648,7 +1652,7 @@ function pintarSync() {
 
 // ---------- Eventos ----------
 let arrastrando = false;
-$("vistas").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; vista = b.dataset.v; guardar("vista", vista); if (vista === "listas" && b.classList.contains("on")) listaAbierta = null; pintar(); $("lista").scrollTop = 0; if (vista === "buscar") $("q").focus(); };
+$("vistas").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (!b) return; vista = b.dataset.v; guardar("vista", vista); if (vista === "listas" && b.classList.contains("on")) listaAbierta = null; pintar(); $("rollo").scrollTop = 0; if (vista === "buscar") $("q").focus(); };
 $("modos").onclick = (e) => { const b = e.target.closest("button[data-m]"); if (!b) return; modo = b.dataset.m; guardar("modo", modo); pintar(); $("q").focus(); };
 let tq; $("q").oninput = () => { compartido = null; clearTimeout(tq); tq = setTimeout(pintar, 120); };
 const irA = (c) => { if (c.startsWith("cpc/")) carpetaCpc = c; else carpeta = c; };
@@ -1657,8 +1661,8 @@ $("lista").onclick = (e) => {
   if (e.target.closest("[data-abrir]")) return $("archivo").click();
   if (e.target.closest("[data-musico]")) return;   // lo abre el manejador general
   const d = e.target.closest(".dir");
-  if (d && d.dataset.listaid) { listaAbierta = d.dataset.listaid; pintar(); $("lista").scrollTop = 0; return; }
-  if (d) { irA(d.dataset.c); pintar(); $("lista").scrollTop = 0; return; }
+  if (d && d.dataset.listaid) { listaAbierta = d.dataset.listaid; pintar(); $("rollo").scrollTop = 0; return; }
+  if (d) { irA(d.dataset.c); pintar(); $("rollo").scrollTop = 0; return; }
   const gb = e.target.closest("[data-grab]"); if (gb) return abrirGrabacion(cpcPor.get(ultimaLista[+gb.dataset.grab].p));
   const f = e.target.closest("[data-fav]"); if (f) { const it = ultimaLista[+f.dataset.fav]; alternarFav(it.p, it.s); return; }
   const ed = e.target.closest("[data-editar]"); if (ed) return editarCancion(ultimaLista[+ed.dataset.editar].p);
@@ -1689,14 +1693,14 @@ $("cabecera").onclick = async (e) => {
   else if (a === "borrar-lista" && l && confirm("¿Borrar la lista «" + l.nombre + "»?")) { listas = listas.filter((x) => x.id !== l.id); cambiado("listas"); listaAbierta = null; pintar(); }
   else if (a === "vaciar-historial" && confirm("¿Vaciar el historial?")) { historial = []; cambiado("historial"); pintar(); }
 };
-const abrirMusico = (dir) => { vista = "explorar"; carpeta = dir; $("dlg-ficha").open && $("dlg-ficha").close(); pintar(); $("lista").scrollTop = 0; };
+const abrirMusico = (dir) => { vista = "explorar"; carpeta = dir; $("dlg-ficha").open && $("dlg-ficha").close(); pintar(); $("rollo").scrollTop = 0; };
 document.addEventListener("click", (e) => { const m = e.target.closest("[data-musico]"); if (m) { e.preventDefault(); abrirMusico(m.dataset.musico); } });
 document.addEventListener("click", (e) => {
   const m = e.target.closest("[data-cpc-musico]"); if (!m) return;
   e.preventDefault(); if (maquina !== "cpc") cambiarMaquina("cpc");
   vista = "explorar"; carpetaCpc = "cpc/m/" + encodeURIComponent(m.dataset.cpcMusico) + "/";
   if ($("dlg-ficha").open) $("dlg-ficha").close();
-  pintar(); $("lista").scrollTop = 0;
+  pintar(); $("rollo").scrollTop = 0;
 });
 // ---------- Pestañas: C64, CPC y Componer ----------
 // Componer vive en su propia página (componer.html) y aquí se muestra dentro de un marco,
@@ -1745,7 +1749,7 @@ function editarCancion(p) { entrarComponer(null, String(p).slice(4)); }
 function escucharMia(id) {
   salirComponer(); miasCache = null;
   vista = "listas"; guardar("vista", vista); listaAbierta = "mias";
-  estadoMaquina(); pintar(); $("lista").scrollTop = 0;
+  estadoMaquina(); pintar(); $("rollo").scrollTop = 0;
   const items = miasLista(), i = items.findIndex((x) => x.p === "mis:" + id);
   if (items.length) reproducirDe(items, Math.max(0, i));
 }

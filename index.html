@@ -47,8 +47,10 @@ nav#vistas button.on { color: var(--texto); border-color: var(--acento); }
 #aviso { margin: 0 16px 10px; padding: 10px 12px; border-radius: 10px; background: #4a2a3a; border: 1px solid #8a4a62; font-size: 14px; }
 #aviso.info { background: var(--panel); border-color: var(--linea); }
 #ficha a, .ficha a { color: var(--vivo); }
-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#lista { list-style: none; margin: 0; padding: 0 8px 12px; overflow-y: auto; flex: 1; }
+/* La ficha del músico y la lista se desplazan juntas: si la ficha se quedara fija, en el móvil la lista se quedaría sin sitio. */
+main { flex: 1 1 0; min-height: 140px; overflow-y: auto; }
+#cabecera:has(> .barra) { position: sticky; top: 0; z-index: 1; background: var(--fondo); }
+#lista { list-style: none; margin: 0; padding: 0 8px 12px; }
 #lista li { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; }
 #lista li:hover { background: var(--panel); }
 #lista li.on { background: var(--panel); box-shadow: inset 3px 0 0 var(--acento); }
@@ -69,7 +71,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 li.on .play { background: var(--acento); border-color: var(--acento); color: #fff; }
 .estrella { background: none; border: 0; font-size: 20px; color: var(--suave); padding: 4px 6px; flex: none; }
 .estrella.si { color: var(--estrella); }
-#reproductor { border-top: 1px solid var(--linea); background: var(--panel); padding: 10px 16px max(12px, env(safe-area-inset-bottom)); }
+#reproductor { flex: none; max-height: 65%; overflow-y: auto; border-top: 1px solid var(--linea); background: var(--panel); padding: 10px 16px max(12px, env(safe-area-inset-bottom)); }
 .r-fila { display: flex; align-items: center; gap: 10px; }
 .r-fila .txt { cursor: default; }
 #r-titulo { font-size: 16px; }
@@ -211,8 +213,8 @@ dialog { max-height: 88vh; overflow-y: auto; }
 </div>
 <div id="ruta" hidden></div>
 <div id="aviso" hidden></div>
-<div id="cabecera"></div>
-<main>
+<main id="rollo">
+  <div id="cabecera"></div>
   <ul id="lista"></ul>
 </main>
 <aside id="ficha" hidden aria-label="Ficha del juego"></aside>
