@@ -102,9 +102,29 @@ dialog .pie { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14
 .lecc > b { display: block; margin-bottom: 4px; }
 #aviso { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--acento); border-radius: 10px; padding: 10px 16px; z-index: 50; max-width: 92vw; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
 #progreso { width: 100%; }
+/* Generador de melodías */
+.gen fieldset { border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
+.gen legend { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); padding: 0; margin-bottom: 6px; }
+.gen .fichas { display: flex; flex-wrap: wrap; gap: 6px; }
+.gen .fichas button { background: none; border: 1px solid var(--linea); border-radius: 999px; padding: 7px 13px; }
+.gen .fichas button:hover { border-color: var(--acento); }
+.gen .fichas button[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: #14122e; font-weight: 600; }
+.gen .que { margin: 6px 0 0; font-size: 13px; color: var(--suave); min-height: 1.4em; }
+.gen details { margin-bottom: 14px; }
+.gen summary { cursor: pointer; color: var(--vivo); padding: 4px 0; }
+.gen .mas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; margin-top: 8px; }
+.gen .mas label { display: grid; gap: 3px; font-size: 13px; color: var(--suave); min-width: 0; }
+.gen .mas select { background: var(--fondo); color: var(--texto); font-size: 15px; width: 100%; }
+.gen .lanzar { width: 100%; padding: 11px; font-size: 17px; }
+.gen .res { margin-top: 14px; border: 1px solid var(--acento); border-radius: 12px; padding: 12px; background: var(--fondo); display: grid; gap: 10px; }
+.gen .res .linea { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gen .res input[type=text] { flex: 1 1 160px; min-width: 0; font-weight: 600; font-size: 16px; }
+.gen .res small { color: var(--suave); font-size: 13px; }
+.gen .res progress { width: 100%; height: 6px; accent-color: var(--acento); }
+.gen .res .cuenta { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--suave); }
 /* Pantalla de bienvenida: la primera vez (y cuando no queda ninguna canción), en vez de una canción a medias. */
 body.inicio #transporte, body.inicio #explica, body.inicio #secciones, body.inicio #area, body.inicio #trk,
-body.inicio #titulo, body.inicio #maquina, body.inicio #b-mas, body.inicio #b-modo, body.inicio #b-nueva, body.inicio #b-plantillas, body.inicio #b-pasos { display: none !important; }
+body.inicio #titulo, body.inicio #maquina, body.inicio #b-mas, body.inicio #b-modo, body.inicio #b-nueva, body.inicio #b-generar, body.inicio #b-plantillas, body.inicio #b-pasos { display: none !important; }
 body.inicio header { justify-content: flex-end; }
 body.inicio { overflow-y: auto; height: auto; min-height: 100%; }
 #inicio { max-width: 920px; width: 100%; margin: 0 auto; padding: 28px 18px 48px; }
@@ -185,6 +205,7 @@ input.mal { border-color: var(--rojo) !important; }
   <input id="titulo" type="text" value="Sin título" aria-label="Título de la canción" spellcheck="false">
   <button class="btn" id="maquina" title="Máquina para la que compones">Commodore 64</button>
   <button class="icono" id="b-nueva" title="Canción nueva">Nueva</button>
+  <button class="icono" id="b-generar" title="Generar una melodía al azar con el estilo, el sonido y la duración que elijas">🎲 Generar</button>
   <button class="icono" id="b-plantillas" title="Plantillas por estilo">Plantillas</button>
   <button class="icono" id="b-mis" title="Mis canciones">Mis canciones</button>
   <button class="icono" id="b-mas" title="Exportar, compartir y abrir">⋯</button>
