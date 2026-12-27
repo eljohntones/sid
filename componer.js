@@ -4,6 +4,7 @@ import { MAQUINAS, ACORDES, VIB_NIVEL, DES_NIVEL, NOMBRES, nombreNota, duracion,
 import { FABRICA, EXPLICA, VOCES, VARIANTES, sirveParaVoz, copia, bloqueVacio, nuevaCancion, PLANTILLAS, ESCALAS, SIERRA_GB, SENO_GB, CUADRADA_GB } from "./tracker/instrumentos.js";
 import { TRIANGULO } from "./tracker/secuenciador.js";
 import { iniciarTracker } from "./componer-tracker.js";
+import { generar, ESTILOS, SONIDOS } from "./tracker/generador.js";
 import { descomprimir, desdeCompartido, enlaceCancion, CLAVE, ACTUAL } from "./tracker/compartir.js";
 
 const $ = (s) => document.querySelector(s);
@@ -73,6 +74,7 @@ function enviarCancion() { mandar({ t: "cancion", c: C }); }
 setInterval(() => { if (ctx && ctx.state === "running" && !pos.tocando && !teclasPulsadas.size && Date.now() - ultimaActividad > 10000) ctx.suspend(); }, 2000);
 
 function alSonar(d) {
+  if (prueba) { ultimaActividad = Date.now(); if (d.info) prueba.avance(d.info); return; }   // suena una melodía del generador, no la canción abierta
   if (d.info) {
     const antes = pos;
     pos = d.info;
@@ -837,6 +839,7 @@ let tAviso = null;
 function aviso(t, ms = 4000) { const a = $("#aviso"); a.textContent = t; a.hidden = false; clearTimeout(tAviso); tAviso = setTimeout(() => (a.hidden = true), ms); }
 
 function abrir(c, msg) {
+  if (prueba) cerrar();
   quitarInicio();
   if (pos.tocando) parar();
   C = migrar(c); historia = []; futuro = []; ordenSel = 0; vozSel = 0; sel = null; cursor = 0;
@@ -934,17 +937,23 @@ function descargar(nombre, datos, tipo) {
   const a = el("a", { href: URL.createObjectURL(new Blob([datos], { type: tipo })), download: nombre });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-const nombreArchivo = () => (C.titulo || "cancion").replace(/[\\/:*?"<>|]+/g, "").trim() || "cancion";
-function exportarWav() {
-  const barra = el("progress", { id: "progreso", max: 1, value: 0 });
-  dialogo(el("h3", {}, "Exportar a WAV"), el("p", {}, "Generando el audio de la canción entera, con el chip emulado…"), barra);
+const nombreArchivo = (c = C) => (c.titulo || "cancion").replace(/[\\/:*?"<>|]+/g, "").trim() || "cancion";
+// Audio de una canción entera, generado en un worker aparte.
+const hacerWav = (c, alAvanzar) => new Promise((bien, mal) => {
   const w = new Worker("worker-tracker.js", { type: "module" });
   w.onmessage = (e) => {
-    if (e.data.t === "progreso") barra.value = e.data.f;
-    else if (e.data.t === "wav") { descargar(nombreArchivo() + ".wav", e.data.buf, "audio/wav"); w.terminate(); cerrar(); aviso("WAV descargado."); }
-    else if (e.data.t === "error") { w.terminate(); cerrar(); aviso("No se ha podido exportar: " + e.data.msg); }
+    if (e.data.t === "progreso") alAvanzar(e.data.f);
+    else if (e.data.t === "wav") { w.terminate(); bien(e.data.buf); }
+    else if (e.data.t === "error") { w.terminate(); mal(new Error(e.data.msg)); }
   };
-  w.postMessage({ t: "wav", c: C, rate: 44100, segundos: duracion(C) });
+  w.onerror = () => { w.terminate(); mal(new Error("no ha arrancado el motor de sonido")); };
+  w.postMessage({ t: "wav", c, rate: 44100, segundos: duracion(c) });
+});
+async function exportarWav() {
+  const barra = el("progress", { id: "progreso", max: 1, value: 0 });
+  dialogo(el("h3", {}, "Exportar a WAV"), el("p", {}, "Generando el audio de la canción entera, con el chip emulado…"), barra);
+  try { const buf = await hacerWav(C, (f) => (barra.value = f)); descargar(nombreArchivo() + ".wav", buf, "audio/wav"); cerrar(); aviso("WAV descargado."); }
+  catch (e) { cerrar(); aviso("No se ha podido exportar: " + e.message); }
 }
 // Escuchar en el reproductor: la canción suena allí, en «Mis listas → Mis canciones», con la cola,
 // el panel de voces y todo lo demás.
@@ -964,6 +973,94 @@ $("#b-mas").onclick = () => dialogo(el("h3", {}, "Exportar, compartir y abrir"),
       try { const c = desdeCompartido(await f.text()); cerrar(); abrir(c, `«${c.titulo}» abierta.`); } catch (er) { aviso("Ese archivo no es una canción de Componer."); }
     } }))))),
   pie(el("button", { class: "btn", onclick: cerrar }, "Cerrar")));
+
+// ---------- Generar una melodía ----------
+// Compone una canción al azar con unos parámetros (tracker/generador.js) y la toca sin abrirla: la
+// canción que se estaba editando no se toca ni se guarda nada hasta pulsar «Abrir en Componer».
+let prueba = null;                       // { avance } mientras el generador tiene el sonido
+const CLAVE_GEN = "componer:generador";
+const minSeg = (s) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
+function soltarPrueba() {
+  if (!prueba) return;
+  mandar({ t: "parar" }); enviarCancion(); mandar({ t: "silenciar", m: mascara() });
+  // Los últimos avisos de la melodía aún están en camino: se descartan para que no muevan la canción abierta.
+  const fin = prueba = { avance() {} }; setTimeout(() => { if (prueba === fin) prueba = null; }, 300);
+}
+function abrirGenerador() {
+  if (pos.tocando) parar();
+  const enInicio = document.body.classList.contains("inicio");
+  const op = { estilo: "sorpresa", sonido: "sorpresa", segundos: 30, bateria: "auto", velocidad: 0, notas: 0, tonica: null, escala: null, maquina: "sid", variante: 0 };
+  try { Object.assign(op, JSON.parse(localStorage.getItem(CLAVE_GEN) || "{}")); } catch (e) {}
+  if (!enInicio) { op.maquina = C.maquina; op.variante = C.variante || 0; }
+  const hechas = []; let k = -1, sonando = false;
+
+  const fichas = (campo, opciones, conTexto) => {
+    const que = conTexto ? el("p", { class: "que", "aria-live": "polite" }) : null;
+    const caja = el("div", { class: "fichas" }, opciones.map(([v, nombre]) => el("button", { type: "button", "data-v": String(v), onclick: () => { op[campo] = v; pinta(); } }, nombre)));
+    const pinta = () => { for (const b of caja.children) b.setAttribute("aria-pressed", String(b.dataset.v === String(op[campo]))); if (que) que.textContent = (opciones.find(([v]) => v === op[campo]) || [])[2] || ""; };
+    pinta();
+    return [caja, que];
+  };
+  const grupo = (titulo, ...x) => el("fieldset", {}, el("legend", {}, titulo), x);
+  const lista = (titulo, valor, opciones, alCambiar) => el("label", {}, titulo, el("select", { onchange: (e) => alCambiar(e.target.value) }, opciones.map(([v, t]) => el("option", { value: v, selected: String(v) === String(valor) }, t))));
+  const maquinas = ["sid", "ay", "gb"].flatMap((m) => VARIANTES[m].map(([nom, v]) => [m + ":" + v, m === "sid" ? "Commodore 64 · " + nom : nom]));
+  const res = el("div", { "aria-live": "polite" });
+  const lanzar = el("button", { type: "button", class: "btn primario lanzar", onclick: () => nueva() }, "🎲 Generar");
+
+  async function tocarla() {
+    const c = hechas[k].cancion; sonando = true; pintaRes();
+    await audio();
+    if (!dlg.open || !sonando) return;
+    prueba = { avance: (i) => { const b = res.querySelector("progress.avance"); if (b && i.tocando) b.value = (i.o + i.f / c.filas) / c.orden.length; } };
+    mandar({ t: "cancion", c }); mandar({ t: "tocar", modo: "cancion", desde: { o: 0, f: 0 } });
+  }
+  function callar() { sonando = false; mandar({ t: "parar" }); pintaRes(); }
+  function nueva() {
+    try { localStorage.setItem(CLAVE_GEN, JSON.stringify(op)); } catch (e) {}
+    hechas.push(generar(op)); if (hechas.length > 30) hechas.shift(); k = hechas.length - 1;
+    lanzar.textContent = "🎲 Generar otra";
+    tocarla(); res.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+  const ir = (d) => { k += d; tocarla(); };
+  function pintaRes() {
+    const g = hechas[k], c = g.cancion; res.className = "res"; res.innerHTML = "";
+    const wav = el("button", { type: "button", class: "btn", onclick: async () => {
+      wav.disabled = true;
+      try { const buf = await hacerWav(c, (f) => (wav.textContent = `Preparando… ${Math.round(f * 100)} %`)); descargar(nombreArchivo(c) + ".wav", buf, "audio/wav"); }
+      catch (e) { aviso("No se ha podido descargar: " + e.message); }
+      wav.disabled = false; wav.textContent = "Descargar WAV";
+    } }, "Descargar WAV");
+    res.append(
+      el("div", { class: "linea" },
+        el("button", { type: "button", class: "btn primario", onclick: () => (sonando ? callar() : tocarla()) }, sonando ? "■ Parar" : "▶ Escuchar"),
+        el("input", { type: "text", value: c.titulo, "aria-label": "Título de la melodía", spellcheck: false, maxlength: 80, oninput: (e) => (c.titulo = e.target.value) })),
+      el("progress", { class: "avance", max: 1, value: 0, "aria-label": "Avance" }),
+      el("div", { class: "linea" },
+        el("small", {}, `${ESTILOS[g.estilo].nombre} · ${SONIDOS[g.sonido].nombre} · ${minSeg(duracion(c))} · ${g.tonalidad} · ${g.ppm} BPM`),
+        hechas.length > 1 ? el("span", { class: "cuenta" }, el("button", { type: "button", class: "btn peq", disabled: k === 0, "aria-label": "La anterior", onclick: () => ir(-1) }, "‹"), `${k + 1} de ${hechas.length}`, el("button", { type: "button", class: "btn peq", disabled: k === hechas.length - 1, "aria-label": "La siguiente", onclick: () => ir(1) }, "›")) : null),
+      el("div", { class: "linea" },
+        el("button", { type: "button", class: "btn primario", onclick: () => { cerrar(); abrir(c, `«${c.titulo || "Sin título"}» abierta y guardada en tus canciones.`); } }, "Abrir en Componer"),
+        wav,
+        el("button", { type: "button", class: "btn", title: "Archivo .componer.json, que se puede volver a abrir en Componer", onclick: () => descargar(nombreArchivo(c) + ".componer.json", JSON.stringify(c), "application/json") }, "Descargar la canción")));
+  }
+  dlg.addEventListener("close", () => { sonando = false; soltarPrueba(); }, { once: true });
+  const sorpresa = ["sorpresa", "Sorpréndeme", "Cada vez, uno distinto"], deLista = (o) => Object.entries(o).map(([id, x]) => [id, x.nombre, x.desc]);
+  dialogo(el("div", { class: "gen" },
+    el("h3", {}, "Generar una melodía"),
+    grupo("Estilo", ...fichas("estilo", [sorpresa, ...deLista(ESTILOS)], true)),
+    grupo("Tipo de sonido", ...fichas("sonido", [sorpresa, ...deLista(SONIDOS)], true)),
+    grupo("Duración aproximada", ...fichas("segundos", [[15, "15 s"], [30, "30 s"], [60, "1 min"], [120, "2 min"], [180, "3 min"]])),
+    el("details", {}, el("summary", {}, "Más ajustes"), el("div", { class: "mas" },
+      lista("Máquina", op.maquina + ":" + op.variante, maquinas, (v) => { const [m, x] = v.split(":"); op.maquina = m; op.variante = +x; }),
+      lista("Batería", op.bateria, [["auto", "La del estilo"], ["si", "Con batería"], ["no", "Sin batería"]], (v) => (op.bateria = v)),
+      lista("Velocidad", op.velocidad, [[0, "La del estilo"], [-1, "Más lenta"], [1, "Más rápida"]], (v) => (op.velocidad = +v)),
+      lista("Cantidad de notas", op.notas, [[0, "La del estilo"], [-1, "Menos notas"], [1, "Más notas"]], (v) => (op.notas = +v)),
+      lista("Tono", op.tonica ?? "", [["", "Al azar"], ...NOMBRES.map((n, i) => [i, n])], (v) => (op.tonica = v === "" ? null : +v)),
+      lista("Escala", op.escala ?? "", [["", "La del estilo"], ["mayor", "Mayor"], ["menor", "Menor"], ["dórica", "Dórica"]], (v) => (op.escala = v || null)))),
+    lanzar, res,
+    pie(el("button", { type: "button", class: "btn", onclick: cerrar }, "Cerrar"))));
+}
+$("#b-generar").onclick = abrirGenerador;
 
 // ---------- Primeros pasos ----------
 function primerosPasos() {
@@ -1201,6 +1298,7 @@ if (dentro) {
     // «Editar» desde el reproductor: abre esa canción.
     if (e.data.t === "abrir") { const c = todas()[e.data.id]; if (c && (!C || c.id !== C.id)) abrir(c, `«${c.titulo || "Sin título"}» abierta.`); return; }
     if (e.data.t !== "parar") return;
+    if (prueba && dlg.open) cerrar();
     if (pos.tocando) parar();
     for (const k of [...teclasPulsadas.keys()]) levantar(k);
     if (ctx && ctx.state === "running") ctx.suspend();
@@ -1233,6 +1331,8 @@ function mostrarInicio() {
       el("button", { class: "btn peq", onclick: empezar("ay", 1) }, "ZX Spectrum 128"),
       el("button", { class: "btn peq", onclick: empezar("ay", 2) }, "Atari ST"),
       el("button", { class: "btn peq", onclick: empezar("sid", 1) }, "Commodore 64 con SID 8580")),
+    el("h3", {}, "Que la componga la app"),
+    el("div", { class: "tarjetas" }, tarjeta("🎲 Generar una melodía", "Elige estilo, sonido y duración, y escucha una melodía nueva cada vez. Puedes descargarla o abrirla para cambiarla.", abrirGenerador)),
     el("h3", {}, "Partir de una plantilla"),
     el("div", { class: "tarjetas" }, PLANTILLAS.map((p) => tarjeta(p.nombre, NOMBRE_MAQ[p.maquina] + ". " + p.desc, () => abrir(p.crear(), `«${p.nombre}» abierta. Pulsa «▶ Canción» para oírla.`)))),
     el("h3", {}, "Aprender"),
