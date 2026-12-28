@@ -309,6 +309,8 @@ export class Secuenciador {
     if (c.maquina === "gb" && (i !== 2)) { const base = [0x00, 0x05, 0x0A, 0x0F][i]; this.reg(base + 2, 0x00, true); x.activa = false; }
     if (c.maquina === "gb" && i === 2) { this.reg(0x0C, 0x00); x.activa = false; }
     if (c.maquina === "ay" && callar) this.reg(8 + i, 0);
+    // SID: al callar hay que cerrar la puerta y acortar la envolvente; si no, la nota se queda sonando sin fin.
+    if (c.maquina === "sid" && callar) { const b = i * 7; this.reg(b + 5, 0, true); this.reg(b + 6, 0, true); this.reg(b + 4, (this.sombra[b + 4] || 0) & 0xFE, true); }
   }
 
   // Tono del fotograma, con macros de instrumento y efectos.
