@@ -1055,7 +1055,7 @@ function abrirGenerador() {
     el("h3", {}, "Generar una melodía"),
     grupo("Estilo", ...fichas("estilo", [sorpresa, ...deLista(ESTILOS)], true)),
     grupo("Tipo de sonido", ...fichas("sonido", [sorpresa, ...deLista(SONIDOS)], true)),
-    grupo("Duración aproximada", ...fichas("segundos", [[null, "Jingle"], [3, "3 s"], [5, "5 s"], [10, "10 s"], [null, "Canción"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [120, "2 min"], [180, "3 min"]])),
+    grupo("Duración aproximada", ...fichas("segundos", [[null, "Jingle"], [3, "3 s"], [5, "5 s"], [10, "10 s"], [null, "Canción"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [120, "2 min"], [180, "3 min"], [240, "4 min"], [300, "5 min"], [360, "6 min"], [420, "7 min"]])),
     el("details", {}, el("summary", {}, "Más ajustes"), el("div", { class: "mas" },
       lista("Máquina", op.maquina + ":" + op.variante, maquinas, (v) => { const [m, x] = v.split(":"); op.maquina = m; op.variante = +x; }),
       lista("Batería", op.bateria, [["auto", "La del estilo"], ["si", "Con batería"], ["no", "Sin batería"]], (v) => (op.bateria = v)),
