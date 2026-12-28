@@ -996,8 +996,8 @@ function abrirGenerador() {
 
   const fichas = (campo, opciones, conTexto) => {
     const que = conTexto ? el("p", { class: "que", "aria-live": "polite" }) : null;
-    const caja = el("div", { class: "fichas" }, opciones.map(([v, nombre]) => el("button", { type: "button", "data-v": String(v), onclick: () => { op[campo] = v; pinta(); } }, nombre)));
-    const pinta = () => { for (const b of caja.children) b.setAttribute("aria-pressed", String(b.dataset.v === String(op[campo]))); if (que) que.textContent = (opciones.find(([v]) => v === op[campo]) || [])[2] || ""; };
+    const caja = el("div", { class: "fichas" }, opciones.map(([v, nombre]) => v === null ? el("span", { class: "sub" }, nombre) : el("button", { type: "button", "data-v": String(v), onclick: () => { op[campo] = v; pinta(); } }, nombre)));
+    const pinta = () => { for (const b of caja.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === String(op[campo]))); if (que) que.textContent = (opciones.find(([v]) => v === op[campo]) || [])[2] || ""; };
     pinta();
     return [caja, que];
   };
@@ -1011,8 +1011,14 @@ function abrirGenerador() {
     const c = hechas[k].cancion; sonando = true; pintaRes();
     await audio();
     if (!dlg.open || !sonando) return;
-    prueba = { avance: (i) => { const b = res.querySelector("progress.avance"); if (b && i.tocando) b.value = (i.o + i.f / c.filas) / c.orden.length; } };
-    mandar({ t: "cancion", c }); mandar({ t: "tocar", modo: "cancion", desde: { o: 0, f: 0 } });
+    // Las canciones suenan en bucle; los jingles, una vez.
+    let empezada = false;
+    prueba = { avance: (i) => {
+      const b = res.querySelector("progress.avance");
+      if (i.tocando) { empezada = true; if (b) b.value = (i.o + i.f / c.filas) / c.orden.length; }
+      else if (empezada && c.jingle && sonando) { empezada = false; sonando = false; pintaRes(); }
+    } };
+    mandar({ t: "cancion", c }); mandar({ t: "tocar", modo: c.jingle ? "una" : "cancion", desde: { o: 0, f: 0 } });
   }
   function callar() { sonando = false; mandar({ t: "parar" }); pintaRes(); }
   function nueva() {
@@ -1049,7 +1055,7 @@ function abrirGenerador() {
     el("h3", {}, "Generar una melodía"),
     grupo("Estilo", ...fichas("estilo", [sorpresa, ...deLista(ESTILOS)], true)),
     grupo("Tipo de sonido", ...fichas("sonido", [sorpresa, ...deLista(SONIDOS)], true)),
-    grupo("Duración aproximada", ...fichas("segundos", [[15, "15 s"], [30, "30 s"], [60, "1 min"], [120, "2 min"], [180, "3 min"]])),
+    grupo("Duración aproximada", ...fichas("segundos", [[null, "Jingle"], [3, "3 s"], [5, "5 s"], [10, "10 s"], [null, "Canción"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [120, "2 min"], [180, "3 min"]])),
     el("details", {}, el("summary", {}, "Más ajustes"), el("div", { class: "mas" },
       lista("Máquina", op.maquina + ":" + op.variante, maquinas, (v) => { const [m, x] = v.split(":"); op.maquina = m; op.variante = +x; }),
       lista("Batería", op.bateria, [["auto", "La del estilo"], ["si", "Con batería"], ["no", "Sin batería"]], (v) => (op.bateria = v)),

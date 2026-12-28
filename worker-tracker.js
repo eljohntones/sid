@@ -77,20 +77,22 @@ async function atender(msg) {
     case "osciloscopio":
       osc = !!msg.on; M._motor_osciloscopio(osc ? 1 : 0); if (seq) seq.reescribir(); break;
     case "wav": {
-      // Exportar: una vuelta a la canción y un segundo y medio de cola.
+      // Exportar: una vuelta a la canción y su cola (segundo y medio; en los jingles, casi nada).
       rate = msg.rate || 44100; maq = null; configurar(msg.c);
       seq.tocar({ o: 0, f: 0 }, "una");
-      const partes = []; let total = 0, colaFin = Math.round(rate * 1.5), seg = 0;
+      const partes = []; let total = 0, corto = msg.c.jingle && msg.segundos <= 12, colaS = corto ? 0.1 : 1.5, colaFin = Math.round(rate * colaS), seg = 0;
       const esperado = msg.segundos * rate;
       while (colaFin > 0) {
         const g = generar(4096), p = new Int16Array(8192);
         for (let i = 0; i < 4096; i++) { p[i * 2] = Math.max(-32768, Math.min(32767, g.l[i] * 32768)); p[i * 2 + 1] = Math.max(-32768, Math.min(32767, g.r[i] * 32768)); }
         partes.push(p); total += 4096;
         if (seq.fin || !seq.tocando) colaFin -= 4096;
-        if (++seg % 20 === 0) postMessage({ t: "progreso", f: Math.min(1, total / (esperado + rate * 1.5)) });
+        if (++seg % 20 === 0) postMessage({ t: "progreso", f: Math.min(1, total / (esperado + rate * colaS)) });
         if (total > rate * 60 * 20) break;
       }
       const pcm = new Int16Array(total * 2); let o = 0; for (const p of partes) { pcm.set(p, o); o += p.length; }
+      // El jingle acaba justo: un fundido muy corto evita el chasquido del corte.
+      if (corto) { const n = Math.min(total, Math.round(rate * 0.12)); for (let i = 0; i < n; i++) { const k = i / n, j = (total - 1 - i) * 2; pcm[j] *= k; pcm[j + 1] *= k; } }
       const b = wav(pcm, rate);
       postMessage({ t: "wav", buf: b }, [b]);
       break;
