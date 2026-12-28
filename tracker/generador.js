@@ -7,11 +7,13 @@
 //     bateria          "auto" (lo propio del estilo), "si" o "no"
 //     velocidad, notas -1 menos · 0 lo propio del estilo · 1 más
 //     tonica           0-11 o null (al azar)      escala   "mayor", "menor", "dórica" o null (la del estilo)
+//     segundos         hasta JINGLE_MAX sale un jingle: una idea y su remate, que suena una vez
 //     semilla          la misma semilla con los mismos parámetros da la misma canción
 import { hzDe, MAQUINAS, TRIANGULO, NOMBRES } from "./secuenciador.js";
 import { nuevaCancion, ESCALAS, SIERRA_GB, SENO_GB } from "./instrumentos.js";
 
 export const FILAS = 32;      // dos compases de 16 filas por sección
+export const JINGLE_MAX = 10; // segundos
 
 // vel: fotogramas por fila a 50 Hz · dens: notas por tiempo (0-1) · salto: cuánto se aleja de los grados vecinos
 // acordes: grados de la escala, uno por compase (cuatro compases)
@@ -119,7 +121,18 @@ export function generar(op = {}) {
   const conBateria = op.bateria === "si" || (op.bateria !== "no" && E.bateria);
   const dens = Math.max(0.1, Math.min(1, E.dens + 0.25 * (op.notas || 0)));
   c.velocidad = Math.max(3, Math.min(16, Math.round(A.ent(E.vel[0], E.vel[1]) * [1.35, 1, 0.75][(op.velocidad || 0) + 1] * hz / 50)));
-  c.filas = FILAS; c.escala = { tonica, tipo };
+  const jingle = (op.segundos || 30) <= JINGLE_MAX;
+  let compases = 4;                       // compases de una frase
+  if (jingle) {
+    // El tempo se ajusta para que un número entero de compases dure lo pedido, sin alejarse mucho del estilo.
+    let mejor = Infinity; const ideal = c.velocidad;
+    for (let n = 1; n <= 16; n++) {
+      const v = Math.round(op.segundos * hz / (16 * n)); if (v < 3 || v > 14) continue;
+      const nota = Math.abs(Math.log(v / ideal)) + 4 * Math.abs(16 * n * v / hz - op.segundos) / op.segundos;
+      if (nota < mejor) { mejor = nota; compases = n; c.velocidad = v; }
+    }
+  }
+  c.filas = jingle ? 16 : FILAS; c.escala = { tonica, tipo };
 
   // Instrumentos: los de fábrica (para poder seguir componiendo) y los tres de esta melodía.
   const I = {}, propios = instrumentos(maquina, sonido, A);
@@ -219,10 +232,10 @@ export function generar(op = {}) {
   // ---- Bajo ----
   const bMin = maquina === "sid" ? 21 : 24;
   function bajo(parte) {
-    const out = Array(FILAS * 2).fill(null), rueda = ruedas[parte], tipoB = patBajo[parte];
-    for (let k = 0; k < 4; k++) {
+    const out = Array(16 * compases).fill(null), rueda = ruedas[parte], tipoB = patBajo[parte];
+    for (let k = 0; k < compases; k++) {
       const raiz = enRango(grado(rueda[k], 2), bMin, bMin + 11), quinta = raiz + grado(rueda[k] + 4, 0) - grado(rueda[k], 0), b = k * 16;
-      const pon = (f, n, largo) => { out[b + f] = { n, i: I.bajo }; if (largo && b + f + largo < FILAS * 2 && !out[b + f + largo]) out[b + f + largo] = { n: -1 }; };
+      const pon = (f, n, largo) => { out[b + f] = { n, i: I.bajo }; if (largo && b + f + largo < out.length && !out[b + f + largo]) out[b + f + largo] = { n: -1 }; };
       if (tipoB === "octavas") for (let f = 0; f < 16; f += 2) pon(f, f % 4 ? raiz + 12 : raiz);
       else if (tipoB === "metralla") for (let f = 0; f < 16; f++) { if (f % 4 !== 3 || f === 15) pon(f, f % 8 === 6 ? raiz + 12 : raiz); }
       else if (tipoB === "galope") for (let f = 0; f < 16; f += 4) { pon(f, raiz); pon(f + 2, f === 12 ? quinta : raiz); pon(f + 3, f === 12 ? quinta : raiz); }
@@ -236,8 +249,8 @@ export function generar(op = {}) {
 
   // ---- Acordes ----
   function acomp(parte) {
-    const out = Array(FILAS * 2).fill(null), rueda = ruedas[parte], tipoA = patAcomp[parte], base = gb ? 48 : 45;
-    for (let k = 0; k < 4; k++) {
+    const out = Array(16 * compases).fill(null), rueda = ruedas[parte], tipoA = patAcomp[parte], base = gb ? 48 : 45;
+    for (let k = 0; k < compases; k++) {
       const g = rueda[k], raiz = enRango(grado(g, 3), base - 3, base + 8), b = k * 16, ar = arpDe(g);
       const cel = (fx) => ({ n: raiz, i: I.acorde, fx: [["0", fx]] });
       if (tipoA === "largo") { out[b] = cel(ar); out[b + 8] = cel(ar); }
@@ -250,15 +263,15 @@ export function generar(op = {}) {
 
   // ---- Batería ----
   function bateria(parte, remate) {
-    const out = Array(FILAS * 2).fill(null), s = ritmo[parte];
-    for (let f = 0; f < FILAS * 2; f++) { const g = kit[s[f % 16]]; if (g) out[f] = { ...g }; }
+    const out = Array(16 * compases).fill(null), s = ritmo[parte];
+    for (let f = 0; f < out.length; f++) { const g = kit[s[f % 16]]; if (g) out[f] = { ...g }; }
     if (remate) { const fin = A.uno(["c.c.cccc", "c.cctttt", "b.c.ccct"]); [...fin].forEach((x, k) => { out[56 + k] = kit[x] ? { ...kit[x] } : null; }); }
     return out;
   }
   // En las máquinas de tres voces, batería y acordes comparten voz: mandan bombo y caja, y el
   // acorde vuelve a sonar dos filas después (el truco de los músicos del C64).
   function mezclar(bat, aco) {
-    const out = Array(FILAS * 2).fill(null); let ultimo = null;
+    const out = Array(bat.length).fill(null); let ultimo = null;
     for (let f = 0; f < out.length; f++) {
       if (aco[f] && aco[f].n >= 0) ultimo = aco[f];
       const fuerte = bat[f] && bat[f].i !== kit.h.i && bat[f].i !== kit.a.i;
@@ -266,6 +279,47 @@ export function generar(op = {}) {
       if (fuerte) out[f] = bat[f]; else if (aco[f]) out[f] = aco[f]; else if (tras && !(bat[f + 1] && f % 2)) out[f] = { ...ultimo }; else if (bat[f]) out[f] = bat[f];
     }
     return out;
+  }
+
+  // ---------- Jingle: una idea corta, una subida o bajada y el remate ----------
+  // Todo acaba dentro del tiempo pedido: la nota final se suelta antes de que termine el último compás.
+  function hacerJingle() {
+    const N = 16 * compases, r = ruedas.A, previos = Array.from({ length: Math.ceil((compases - 1) / 4) + 1 }, () => r).flat().slice(-Math.max(1, compases - 1));
+    if (compases >= 3) previos[0] = 0;
+    // Dónde cae el remate: en mitad del compás si solo hay uno; si no, al principio del último o tras dos notas de impulso.
+    const rem = compases === 1 ? 8 : A.uno([0, 0, 4, 6]), fin = N - 16 + rem, suelta = N - 3;
+    ruedas.J = compases === 1 ? [previos[previos.length - 1]] : [...previos, 0];
+    patBajo.J = compases === 1 ? "octavas" : patBajo.A; patAcomp.J = patAcomp.A; ritmo.J = ritmo.A;
+
+    // Melodía: el final es la tónica (o su quinta, más abierta, en algún estilo tranquilo) y se llega a ella por pasos.
+    const sube = estilo === "terror" || estilo === "melancolico" ? A.si(0.25) : A.si(0.75), R = azar(A.ent(0, 1e9));
+    const meta = enRangoGrado(aGrado(grado(7 * Math.round((centro + (sube ? 9 : 2) + E.alto - tonica) / 12), 0)));
+    const d = Math.max(0.42, dens), voz = Array(N).fill(null), pon = (f, g, debil) => (voz[f] = { n: nota(enRangoGrado(g), R, debil), i: I.voz });
+    const a = motivo(d), b2 = motivo(d); let g = meta + (sube ? -5 : 4);
+    for (let k = 0; k < compases - 1; k++) {
+      const m = k % 2 ? b2 : a; g = notaAcorde(ruedas.J[k], g);
+      m.ini.forEach((f, j) => { g = enRangoGrado(g + m.pasos[j]); if (f % 8 === 0 && j) g = notaAcorde(ruedas.J[k], g); pon(k * 16 + f, g, f % 4); });
+    }
+    // Impulso: las notas que llevan al remate, grado a grado.
+    const impulso = compases === 1 ? A.uno([[0, 2, 4, 6], [0, 3, 6], [0, 4, 6], [0, 2, 4, 5, 6]]) : rem === 0 ? [N - 20, N - 18].map((f) => f - (N - 16)) : rem === 4 ? [0, 2] : [0, 3];
+    if (compases > 1 && rem === 0) for (let f = N - 20; f < N - 16; f++) voz[f] = null;
+    impulso.forEach((f, j) => { const falta = impulso.length - j; pon(N - 16 + f, meta + (sube ? -falta : falta), 0); });
+    for (let f = fin; f < N; f++) voz[f] = null;
+    voz[fin] = { n: grado(meta, 0), i: I.voz }; if (sonido !== "pulsado") voz[fin].fx = [["4", estilo === "terror" ? 0x36 : 0x72]];
+    voz[suelta] = { n: -1 };
+
+    // Bajo, acordes y batería hasta el remate; ahí, todos a una.
+    const b = bajo("J"), ac = acomp("J"), t = conBateria ? bateria("J", false) : Array(N).fill(null);
+    for (const p of [b, ac, t]) for (let f = Math.min(fin, compases === 1 ? fin : N - 16); f < N; f++) p[f] = null;
+    if (rem && compases > 1) { b[N - 16] = { n: enRango(grado(4, 2), bMin, bMin + 11), i: I.bajo }; ac[N - 16] = { n: enRango(grado(4, 3), gb ? 45 : 42, gb ? 56 : 53), i: I.acorde, fx: [["0", arpDe(4)]] }; }
+    const tonicaBaja = enRango(grado(0, 2), bMin, bMin + 11);
+    b[fin] = { n: tonicaBaja, i: I.bajo }; b[suelta] = { n: -1 };
+    ac[fin] = { n: enRango(grado(0, 3), gb ? 45 : 42, gb ? 56 : 53), i: I.acorde, fx: [["0", estilo === "terror" ? 0x36 : arpDe(0)]] }; ac[suelta] = { n: -1 };
+    if (conBateria) {
+      if (fin >= 2 && kit.c) { t[fin - 2] = { ...kit.c }; if (A.si(0.5)) t[fin - 1] = { ...kit.c }; }
+      t[fin] = { ...(gb ? kit.p : kit.b) };
+    }
+    return gb ? [voz, ac, b, t] : [voz, b, conBateria ? mezclar(t, ac) : ac];
   }
 
   // ---------- Forma: frases de dos secciones hasta la duración pedida ----------
@@ -285,7 +339,10 @@ export function generar(op = {}) {
     const suena = conBateria && parte !== "C", t = suena ? pieza("t" + parte + remate, () => bateria(parte, remate)) : vacia();
     return gb ? [v, a, b, t] : [v, b, suena ? pieza("x" + parte + remate, () => mezclar(t, a)) : a];
   }
-  if (!frases) seccion(capas("A", true, false), 1);                            // muy corta: solo la frase final
+  if (jingle) {
+    hacerJingle().forEach((p, v) => (cache[v] = p));
+    for (let k = 0; k < compases; k++) c.orden.push(Array.from({ length: nv }, (_, v) => guardar(v, cache[v].slice(k * 16, k * 16 + 16))));
+  } else if (!frases) seccion(capas("A", true, false), 1);                            // muy corta: solo la frase final
   else {
     if (sobra) seccion(capas("A", false, false, true), 0);                     // entrada sin melodía
     forma.forEach((parte, k) => {
@@ -293,9 +350,10 @@ export function generar(op = {}) {
       seccion(p, 0); seccion(p, 1);
     });
   }
-  c.bucle = sobra && frases ? 1 : 0;
+  c.bucle = !jingle && sobra && frases ? 1 : 0;
+  if (jingle) c.jingle = true;
   c.porVoz = gb ? [I.voz, I.acorde, I.bajo, kit.c.i] : [I.voz, I.bajo, conBateria ? kit.b.i : I.acorde];
   c.modos = gb ? ["notas", "notas", "notas", "bateria"] : ["notas", "notas", conBateria ? "bateria" : "notas"];
-  c.titulo = A.uno(E.nombres);
-  return { cancion: c, estilo, sonido, semilla, tonalidad: `${NOMBRES[tonica]} ${tipo}`, bateria: conBateria, ppm: Math.round(hz * 60 / (c.velocidad * 4)) };
+  c.titulo = A.uno(E.nombres) + (jingle ? " (jingle)" : "");
+  return { cancion: c, estilo, sonido, semilla, tonalidad: `${NOMBRES[tonica]} ${tipo}`, bateria: conBateria, jingle, ppm: Math.round(hz * 60 / (c.velocidad * 4)) };
 }
