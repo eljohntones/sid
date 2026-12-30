@@ -14,6 +14,7 @@ import { nuevaCancion, ESCALAS, SIERRA_GB, SENO_GB } from "./instrumentos.js";
 
 export const FILAS = 32;      // dos compases de 16 filas por sección
 export const JINGLE_MAX = 10; // segundos
+const LARGA = 180;            // a partir de aquí, la canción va por actos, con partes nuevas
 
 // vel: fotogramas por fila a 50 Hz · dens: notas por tiempo (0-1) · salto: cuánto se aleja de los grados vecinos
 // acordes: grados de la escala, uno por compase (cuatro compases)
@@ -153,6 +154,16 @@ export function generar(op = {}) {
   const patBajo = { A: A.uno(E.bajo) }; patBajo.B = A.uno(E.bajo); patBajo.C = "largo";
   const patAcomp = { A: A.uno(E.acomp) }; patAcomp.B = A.uno(E.acomp); patAcomp.C = E.acomp.includes("disonante") ? "disonante" : "arpegio";
   const ritmo = { A: A.uno(E.ritmos), B: A.uno(E.ritmos) }; ritmo.C = ritmo.A;
+  // Partes de más para las canciones largas: «A1», «B1», «C1»… hacen el mismo papel que A, B y C con otra música.
+  const papel = (parte) => parte[0];
+  function parteNueva(p) {
+    if (ruedas[p]) return;
+    const q = papel(p), usadas = Object.values(ruedas);
+    ruedas[p] = A.uno(E.acordes.filter((x) => !usadas.includes(x))) || A.uno(E.acordes);
+    patBajo[p] = q === "C" ? "largo" : A.uno(E.bajo);
+    patAcomp[p] = q === "C" ? patAcomp.C : A.uno(E.acomp);
+    ritmo[p] = A.uno(E.ritmos);
+  }
 
   // ---- Melodía: un motivo por parte ----
   // Ritmo de un compase: cada tiempo (4 filas) se rellena según la densidad.
@@ -192,7 +203,7 @@ export function generar(op = {}) {
   }
   // Una frase son cuatro compases: motivo, respuesta, motivo sobre otro acorde y cierre.
   function melodia(parte, cierra) {
-    const alto = parte === "B" ? 4 : parte === "C" ? -2 : 0, d = parte === "C" ? Math.max(0.12, dens - 0.25) : parte === "B" ? Math.min(1, dens + 0.08) : dens;
+    const q = papel(parte), alto = q === "B" ? 4 : q === "C" ? -2 : 0, d = q === "C" ? Math.max(0.12, dens - 0.25) : q === "B" ? Math.min(1, dens + 0.08) : dens;
     const m = (motivos[parte] ||= { a: motivo(d), b: motivo(d), inicio: aGrado(centro + 3 + E.alto + alto), fin: A.uno([[0, 4], [0, 6], [0, 2, 4], [0, 3, 6]]), crom: A.r() });
     const pista = Array(FILAS * 2).fill(null), rueda = ruedas[parte], C2 = azar(Math.floor(m.crom * 1e9)); let g = m.inicio;
     for (let k = 0; k < 4; k++) {
@@ -327,6 +338,18 @@ export function generar(op = {}) {
   const frases = Math.floor(n / 2), sobra = n % 2;
   const guion = ["A", "A", "B", "A", "C", "B", "A", "A", "B", "B", "C", "A"];
   const forma = Array.from({ length: frases }, (_, k) => (k === frases - 1 && frases > 1 ? "A" : guion[k % guion.length]));
+  if (op.segundos > LARGA) {
+    // Por actos: presentación, partes nuevas, vuelta del tema principal con lo último que se oyó… «a» es A sin melodía.
+    const largo = [];
+    for (let acto = 0; largo.length < frases; acto++) {
+      const n = Math.ceil(acto / 2);
+      if (!acto) largo.push("A", "A", "B", "A", "C", "B", "A", "A");
+      else if (acto % 2) largo.push("A" + n, "A" + n, "B" + n, "A" + n, "C" + n, "B" + n, "A" + n, "A" + n);
+      else largo.push("a", "A", "B", "A" + n, "B" + n, "C", "A", "A");
+    }
+    forma.splice(0, frases, ...largo.slice(0, frases)); forma[frases - 1] = "A"; if (frases > 1 && forma[frases - 2] !== "A") forma[frases - 2] = "B";
+    forma.forEach((p) => p !== "a" && parteNueva(p));
+  }
   const nv = MAQUINAS[maquina].voces, indices = Array.from({ length: nv }, () => new Map());
   c.patrones = Array.from({ length: nv }, () => []); c.orden = [];
   const guardar = (v, p) => { const clave = JSON.stringify(p); if (!indices[v].has(clave)) indices[v].set(clave, c.patrones[v].push(p) - 1); return indices[v].get(clave); };
@@ -336,7 +359,7 @@ export function generar(op = {}) {
   function seccion(pistas, mitad) { c.orden.push(pistas.map((p, v) => guardar(v, p.slice(mitad * FILAS, (mitad + 1) * FILAS)))); }
   function capas(parte, cierra, remate, sinVoz) {
     const v = sinVoz ? vacia() : pieza("m" + parte + cierra, () => melodia(parte, cierra)), b = pieza("b" + parte, () => bajo(parte)), a = pieza("a" + parte, () => acomp(parte));
-    const suena = conBateria && parte !== "C", t = suena ? pieza("t" + parte + remate, () => bateria(parte, remate)) : vacia();
+    const suena = conBateria && papel(parte) !== "C", t = suena ? pieza("t" + parte + remate, () => bateria(parte, remate)) : vacia();
     return gb ? [v, a, b, t] : [v, b, suena ? pieza("x" + parte + remate, () => mezclar(t, a)) : a];
   }
   if (jingle) {
@@ -345,8 +368,9 @@ export function generar(op = {}) {
   } else if (!frases) seccion(capas("A", true, false), 1);                            // muy corta: solo la frase final
   else {
     if (sobra) seccion(capas("A", false, false, true), 0);                     // entrada sin melodía
-    forma.forEach((parte, k) => {
-      const ultima = k === frases - 1, cierra = ultima || (parte === "A" && forma[k + 1] !== "A"), p = capas(parte, cierra, conBateria && !ultima && forma[k + 1] !== parte);
+    forma.forEach((nombre, k) => {
+      const sinVoz = nombre === "a", parte = sinVoz ? "A" : nombre;
+      const ultima = k === frases - 1, cierra = ultima || (papel(parte) === "A" && forma[k + 1] !== parte), p = capas(parte, cierra, conBateria && !ultima && forma[k + 1] !== nombre, sinVoz);
       seccion(p, 0); seccion(p, 1);
     });
   }
